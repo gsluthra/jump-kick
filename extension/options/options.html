@@ -8,7 +8,7 @@
 <body>
   <div class="container">
     <h1>jump-kick</h1>
-    <p class="subtitle">Quick fuzzy search across all open tabs</p>
+    <p class="subtitle">Quick search across all open tabs</p>
 
     <!-- SETTINGS CARD -->
     <div class="card">
@@ -32,6 +32,35 @@
 
         <hr class="divider">
 
+        <div class="setting-group">
+            <div class="setting-title">Search mode</div>
+            <div class="setting-desc">
+                Searches tab titles and URLs. The part of a URL after "?" or "#" is not searched.
+            </div>
+
+            <label class="setting option">
+                <input type="radio" name="searchMode" id="searchModeFuzzy" value="fuzzy">
+                <div>
+                <div class="setting-title">Fuzzy</div>
+                <div class="setting-desc">
+                    Finds tabs even when letters are missing or out of place. Good for typing a few letters quickly.
+                </div>
+                </div>
+            </label>
+
+            <label class="setting option">
+                <input type="radio" name="searchMode" id="searchModeExact" value="exact">
+                <div>
+                <div class="setting-title">Exact</div>
+                <div class="setting-desc">
+                    Shows only tabs that contain what you typed. With several words, a tab must contain all of them. Useful when many tabs are open.
+                </div>
+                </div>
+            </label>
+        </div>
+
+        <hr class="divider">
+
         <label class="setting">
             <input type="checkbox" id="highlightToggle">
             <div>
@@ -47,7 +76,7 @@
     <div class="card about">
       <h2>About</h2>
 
-      <p><strong>jump-kick</strong> helps you instantly jump to any open tab using fuzzy keyboard search.</p>
+      <p><strong>jump-kick</strong> helps you instantly jump to any open tab using keyboard search.</p>
 
       <p>
         🔗 <a href="https://github.com/gsluthra/jump-kick" target="_blank">

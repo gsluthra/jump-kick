@@ -95,15 +95,32 @@ async function getScrollTop(driver) {
   });
 }
 
-// Sets the highlight preference and reloads the popup, since the popup reads it on load
-async function loadPopupWithHighlight(driver, popupUrl, enabled) {
+// Saves settings and reloads the popup, since the popup reads them on load
+async function loadPopupWithSettings(driver, popupUrl, settings) {
   // Open the popup first: browser.storage only exists on extension pages
   await driver.get(popupUrl);
   await sleep(500);
-  await driver.executeScript((on) =>
-    browser.storage.local.set({ highlightEnabled: on }), enabled);
+  await driver.executeScript((s) => browser.storage.local.set(s), settings);
   await driver.get(popupUrl);
   await sleep(1500);
+}
+
+async function loadPopupWithHighlight(driver, popupUrl, enabled) {
+  await loadPopupWithSettings(driver, popupUrl, { highlightEnabled: enabled });
+}
+
+// Returns the titles of the tab rows (not commands or the web search row)
+async function getTabRowTitles(driver) {
+  return driver.executeScript(() =>
+    Array.from(document.querySelectorAll('#results li'))
+      .filter(li => !li.classList.contains('web-search') &&
+                    !li.classList.contains('command') &&
+                    !li.classList.contains('no-commands'))
+      .map(li => li.querySelector('div > span').textContent));
+}
+
+async function hasWebSearchRow(driver) {
+  return driver.executeScript(() => document.querySelector('#results li.web-search') !== null);
 }
 
 // Returns the marked text in the title and URL spans of the first result row
@@ -139,6 +156,12 @@ async function createTestTabs(bridge) {
     await bridge.waitForTabLoad(tab.id);
     await bridge.executeInTab(tab.id, `document.title = "${animals[i]}"`);
   }
+
+  // For the tests of what gets searched: "wombat" is in the URL path, while
+  // "zqxjvw" (query string) and "kpfmtq" (fragment) should never match
+  const tab = await bridge.createTab('http://127.0.0.1:8080/wombat-path?zqxjvw=1#kpfmtq');
+  await bridge.waitForTabLoad(tab.id);
+  await bridge.executeInTab(tab.id, 'document.title = "Path Test"');
 }
 
 async function main() {
@@ -196,6 +219,43 @@ async function main() {
 
     } catch (e) {
       results.error('Options page loads correctly', e);
+    }
+
+    // Search mode setting: Fuzzy by default, and the choice is saved
+    try {
+      await driver.executeScript(() => browser.storage.local.remove('searchMode'));
+      await driver.get(optionsUrl);
+      await sleep(1000);
+      const initial = await driver.executeScript(() => ({
+        fuzzy: document.getElementById('searchModeFuzzy')?.checked,
+        exact: document.getElementById('searchModeExact')?.checked
+      }));
+
+      await driver.executeScript(() => document.getElementById('searchModeExact').click());
+      await sleep(300);
+      const saved = await driver.executeScript(async () =>
+        (await browser.storage.local.get('searchMode')).searchMode);
+
+      await driver.get(optionsUrl);
+      await sleep(1000);
+      const reloaded = await driver.executeScript(() =>
+        document.getElementById('searchModeExact').checked);
+
+      // Put it back to the default for the tests that follow
+      await driver.executeScript(() => document.getElementById('searchModeFuzzy').click());
+      await sleep(300);
+      const restored = await driver.executeScript(async () =>
+        (await browser.storage.local.get('searchMode')).searchMode);
+
+      if (initial.fuzzy === true && initial.exact === false && saved === 'exact' &&
+          reloaded === true && restored === 'fuzzy')
+        results.pass('Search mode defaults to Fuzzy and remembers the choice');
+      else
+        results.fail('Search mode defaults to Fuzzy and remembers the choice',
+          JSON.stringify({ initial, saved, reloaded, restored }));
+
+    } catch (e) {
+      results.error('Search mode defaults to Fuzzy and remembers the choice', e);
     }
 
     // Shortcut display --
@@ -400,6 +460,190 @@ async function main() {
     } catch (e) {
       results.error('Web search row when no tab matches', e);
     }
+
+    console.log('----- What Gets Searched -----');
+
+    try {
+      await driver.get(popupUrl);
+      await sleep(1000);
+      const parts = await driver.executeScript(() => [
+        searchableUrl('https://github.com/a/b?q=1#top'),
+        searchableUrl('http://127.0.0.1:8080/x#frag'),
+        searchableUrl('about:config'),
+        searchableUrl(undefined)
+      ]);
+      const expected = [
+        { path: 'github.com/a/b', offset: 8 },
+        { path: '127.0.0.1:8080/x', offset: 7 },
+        { path: 'about:config', offset: 0 },
+        { path: '', offset: 0 }
+      ];
+
+      const same = parts.length === expected.length &&
+        parts.every((p, i) => p.path === expected[i].path && p.offset === expected[i].offset);
+
+      if (same)
+        results.pass('Searched URL drops the scheme, query string and fragment');
+      else
+        results.fail('Searched URL drops the scheme, query string and fragment', JSON.stringify(parts));
+
+    } catch (e) {
+      results.error('Searched URL drops the scheme, query string and fragment', e);
+    }
+
+    for (const mode of ['fuzzy', 'exact']) {
+      try {
+        await loadPopupWithSettings(driver, popupUrl, { searchMode: mode, highlightEnabled: false });
+
+        const found = {};
+        for (const query of ['zqxjvw', 'kpfmtq', 'wombat']) {
+          await setSearchQuery(driver, query);
+          found[query] = (await getTabRowTitles(driver)).includes('Path Test');
+        }
+
+        const name = `${mode}: URL path matches, query string and fragment don't`;
+        if (!found.zqxjvw && !found.kpfmtq && found.wombat) results.pass(name);
+        else results.fail(name, JSON.stringify(found));
+
+      } catch (e) {
+        results.error(`${mode}: URL path matches, query string and fragment don't`, e);
+      }
+    }
+
+    console.log('----- Exact Search Mode -----');
+
+    try {
+      await loadPopupWithSettings(driver, popupUrl, { searchMode: 'fuzzy', highlightEnabled: false });
+      await setSearchQuery(driver, 'elpht');
+      const fuzzyRows = await getTabRowTitles(driver);
+
+      await loadPopupWithSettings(driver, popupUrl, { searchMode: 'exact' });
+      await setSearchQuery(driver, 'elpht');
+      const exactRows = await getTabRowTitles(driver);
+      const exactWebSearch = await hasWebSearchRow(driver);
+
+      await setSearchQuery(driver, 'ELEPH');
+      const substringRows = await getTabRowTitles(driver);
+
+      if (fuzzyRows.includes('Elephant') && exactRows.length === 0 && exactWebSearch &&
+          JSON.stringify(substringRows) === '["Elephant"]')
+        results.pass('Exact mode only shows substring matches, ignoring case');
+      else
+        results.fail('Exact mode only shows substring matches, ignoring case',
+          JSON.stringify({ fuzzyRows, exactRows, exactWebSearch, substringRows }));
+
+    } catch (e) {
+      results.error('Exact mode only shows substring matches, ignoring case', e);
+    }
+
+    // Every word must match, and words can be split between the title and the URL
+    try {
+      const rows = {};
+      for (const query of ['path wombat', 'wombat  test', 'path zebra']) {
+        await setSearchQuery(driver, query);
+        rows[query] = await getTabRowTitles(driver);
+      }
+
+      if (JSON.stringify(rows['path wombat']) === '["Path Test"]' &&
+          JSON.stringify(rows['wombat  test']) === '["Path Test"]' &&
+          rows['path zebra'].length === 0)
+        results.pass('Exact mode requires every word, across title and URL');
+      else
+        results.fail('Exact mode requires every word, across title and URL', JSON.stringify(rows));
+
+    } catch (e) {
+      results.error('Exact mode requires every word, across title and URL', e);
+    }
+
+    // Highlighting in exact mode marks exactly the typed text, in the title and the full URL
+    try {
+      await loadPopupWithSettings(driver, popupUrl, { searchMode: 'exact', highlightEnabled: true });
+      await setSearchQuery(driver, 'test wombat');
+      const row = await getFirstRowMarks(driver);
+
+      if (row && row.title === 'Path Test' &&
+          JSON.stringify(row.titleMarks) === '["Test"]' &&
+          JSON.stringify(row.urlMarks) === '["wombat"]')
+        results.pass('Exact mode highlights the matched text in title and URL');
+      else
+        results.fail('Exact mode highlights the matched text in title and URL', JSON.stringify(row));
+
+    } catch (e) {
+      results.error('Exact mode highlights the matched text in title and URL', e);
+    }
+
+    // Fuzzy mode: URL highlight positions line up with the full URL
+    try {
+      await loadPopupWithSettings(driver, popupUrl, { searchMode: 'fuzzy', highlightEnabled: true });
+      await setSearchQuery(driver, 'wombat-path');
+      const row = await getFirstRowMarks(driver);
+
+      if (row && row.title === 'Path Test' && row.urlMarks.join('') === 'wombat-path')
+        results.pass('Fuzzy mode highlights the right characters in the URL');
+      else
+        results.fail('Fuzzy mode highlights the right characters in the URL', JSON.stringify(row));
+
+    } catch (e) {
+      results.error('Fuzzy mode highlights the right characters in the URL', e);
+    }
+
+    console.log('----- Fuzzy Search with Several Words -----');
+
+    // Each word is matched on its own, so words can be far apart, in any order,
+    // or split between the title and the URL ("Path Test" at /wombat-path)
+    try {
+      await loadPopupWithSettings(driver, popupUrl, { searchMode: 'fuzzy', highlightEnabled: false });
+      const rows = {};
+      for (const query of ['wombat test', 'test pat', 'womb  path', 'wombat zzzzzz']) {
+        await setSearchQuery(driver, query);
+        rows[query] = await getTabRowTitles(driver);
+      }
+
+      if (rows['wombat test'][0] === 'Path Test' &&
+          rows['test pat'][0] === 'Path Test' &&
+          rows['womb  path'][0] === 'Path Test' &&
+          rows['wombat zzzzzz'].length === 0)
+        results.pass('Fuzzy mode matches each word separately');
+      else
+        results.fail('Fuzzy mode matches each word separately', JSON.stringify(rows));
+
+    } catch (e) {
+      results.error('Fuzzy mode matches each word separately', e);
+    }
+
+    // Highlighting marks every word's match, in the title and the URL
+    try {
+      await loadPopupWithSettings(driver, popupUrl, { searchMode: 'fuzzy', highlightEnabled: true });
+      await setSearchQuery(driver, 'pathh wombat');
+      const row = await getFirstRowMarks(driver);
+
+      if (row && row.title === 'Path Test' &&
+          row.titleMarks.join('').toLowerCase().includes('path') &&
+          row.urlMarks.join('').includes('wombat'))
+        results.pass('Fuzzy mode highlights every word');
+      else
+        results.fail('Fuzzy mode highlights every word', JSON.stringify(row));
+
+    } catch (e) {
+      results.error('Fuzzy mode highlights every word', e);
+    }
+
+    // A query of only spaces lists every tab, like an empty query
+    try {
+      await loadPopupWithSettings(driver, popupUrl, { searchMode: 'fuzzy', highlightEnabled: false });
+      const all = (await getTabRowTitles(driver)).length;
+      await setSearchQuery(driver, '   ');
+      const spaces = (await getTabRowTitles(driver)).length;
+
+      if (all > 10 && spaces === all) results.pass('A query of only spaces lists every tab');
+      else results.fail('A query of only spaces lists every tab', JSON.stringify({ all, spaces }));
+
+    } catch (e) {
+      results.error('A query of only spaces lists every tab', e);
+    }
+
+    // Back to the defaults for the tests that follow
+    await loadPopupWithSettings(driver, popupUrl, { searchMode: 'fuzzy', highlightEnabled: false });
 
     console.log('----- Match Highlighting -----');
 
