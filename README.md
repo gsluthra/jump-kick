@@ -64,17 +64,41 @@ You can change this anytime:
 
 ## 🧠 Screenshots
 
-![Light Theme Screenshot](screenshots/1_light-theme-screenshot.jpg)
+### Searching your tabs
 
-![Dark Theme Screenshot](screenshots/2_dark-theme-screenshot.jpg)
+Type a few letters and matching tabs appear, most recently used first. Press **Enter** to switch to the selected tab, or click the gear in the top right corner to open the settings page.
 
-![Preferences](screenshots/3_preferences-screenshot3.jpg)
+![Searching tabs in the light theme](screenshots/1_light-theme-screenshot.jpg)
 
-![With highlighting ON](screenshots/4_light_theme_with_Highlights_on.jpg)
+### Dark theme
 
-![Sort tabs command](screenshots/5_sort-tabs-command-options.jpg)
+The popup follows your Firefox theme, so it switches to dark colours when Firefox uses a dark theme.
 
-![Web Search](screenshots/6_web-search-if-no-results.jpg)
+![Searching tabs in the dark theme](screenshots/2_dark-theme-screenshot.jpg)
+
+### Match highlighting
+
+With highlighting turned on in the settings, the letters that match your search are marked in each tab's title and URL.
+
+![Search results with matched letters highlighted](screenshots/4_light_theme_with_Highlights_on.jpg)
+
+### Commands
+
+Type `>` to see the commands: sort the current window's tabs by URL, domain, title or last accessed time, or open the settings page. Keep typing to filter the list. Here, `>sort` shows only the sort commands.
+
+![The sort commands shown after typing ">sort"](screenshots/5_sort-tabs-command-options.jpg)
+
+### Web search when no tab matches
+
+If none of your open tabs match, the popup offers to search the web for what you typed, using Firefox's default search engine.
+
+![The web search row shown when no tab matches](screenshots/6_web-search-if-no-results.jpg)
+
+### Settings
+
+The settings page shows your keyboard shortcut and lets you choose the search mode (Fuzzy or Exact) and turn match highlighting on or off.
+
+![The settings page](screenshots/3_preferences-screenshot3.jpg)
 
 ---
 
