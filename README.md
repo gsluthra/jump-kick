@@ -5,12 +5,13 @@
 Hit a shortcut, type a few letters, and *kick* straight to the tab you want.
 
 ![Tests](https://github.com/gsluthra/jump-kick/actions/workflows/test.yml/badge.svg)
+
 ---
 
 ## ⚡ Features
 
 - 🔍 **Fuzzy Search Across All Tabs**  
-  Find tabs by partial words, acronyms, or fragments of URLs. The part of a URL after `?` or `#` isn't searched, so tracking parameters and ids don't cause false matches.
+  Find tabs by partial words, small typos, or fragments of URLs. Each word you type is matched on its own, in any order, so `git jum` finds "GitHub - gsluthra/jump-kick". The part of a URL after `?` or `#` isn't searched, so tracking parameters and ids don't cause false matches.
 
 - 🎚️ **Exact Search Mode**  
   With many tabs open, switch to Exact mode in Settings to show only tabs that contain what you typed. With several words, for example `github pulls`, a tab must contain all of them.
@@ -34,7 +35,7 @@ Hit a shortcut, type a few letters, and *kick* straight to the tab you want.
   If no open tab matches your query, you can open a row to search the web with Firefox’s default search engine.
 
 - 🚀 **Zero Distractions**  
-  No tracking. Fuzzy tab search runs locally; choosing the web-search row uses your normal search (same as the address bar).
+  No tracking. Tab search runs locally; choosing the web-search row uses your normal search (same as the address bar).
 
 ---
 
@@ -117,16 +118,16 @@ Jump-Kick:
 
 ## 📦 Installation
 
-## From Firefox Online Add-ons Store 
+### From the Firefox Add-ons Store
 1. Open firefox.
 2. Go to URL: https://addons.mozilla.org/en-US/firefox/addon/jump-kick-quick-tab-switcher/
 3. Click on "Add to Firefox" button.
 4. Select "Pin to toolbar" (so you can always see it).
 5. You should now be able to use the Extension (Cmd+Shift+Space on mac, or Control+Shift+Space on windows).
 
-## Local Development Install
+### Local Development Install
 
-1. In firefox, open an new tab and type `about:debugging`
+1. In firefox, open a new tab and type `about:debugging`
 2. On the left side, select: **This Firefox**
 3. Click **Load Temporary Add-on**
 4. Select `extension/manifest.json` (inside this repository)
@@ -146,7 +147,13 @@ Main components (under `extension/`):
 - `extension/options/` — Settings page (`options.html`, `options.js`, `options.css`)  
 - `fuse.min.js` (in `extension/popup/`) — Fuse.js fuzzy search library
 
-Run integration tests with: `node test.js`
+To run the integration tests, install Firefox, then:
+
+```sh
+npm install
+./run-tests.sh   # headless
+node test.js     # shows the browser
+```
 
 ---
 
