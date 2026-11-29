@@ -95,6 +95,30 @@ async function getScrollTop(driver) {
   });
 }
 
+// Sets the highlight preference and reloads the popup, since the popup reads it on load
+async function loadPopupWithHighlight(driver, popupUrl, enabled) {
+  await driver.executeScript((on) =>
+    browser.storage.local.set({ highlightEnabled: on }), enabled);
+  await driver.get(popupUrl);
+  await sleep(1500);
+}
+
+// Returns the marked text in the title and URL spans of the first result row
+async function getFirstRowMarks(driver) {
+  return driver.executeScript(() => {
+    const li = document.querySelector('#results li');
+    if (!li) return null;
+    const spans = li.querySelectorAll('div > span');
+    const marks = (el) => el ? Array.from(el.querySelectorAll('mark')).map(m => m.textContent) : [];
+    return {
+      title: spans[0] ? spans[0].textContent : '',
+      titleMarks: marks(spans[0]),
+      urlMarks: marks(li.querySelector('.url')),
+      totalMarks: document.querySelectorAll('#results mark').length
+    };
+  });
+}
+
 async function createTestTabs(bridge) {
   const animals = [
     "Alpaca", "Bobcat", "Crocodile", "Dolphin", "Elephant",
@@ -307,6 +331,56 @@ async function main() {
       results.error('Web search row when no tab matches', e);
     }
 
+    console.log('----- Match Highlighting -----');
+
+    // Highlighting on: a title match is marked in the title span
+    try {
+      await loadPopupWithHighlight(driver, popupUrl, true);
+      await setSearchQuery(driver, 'eleph');
+
+      const row = await getFirstRowMarks(driver);
+
+      if (row && row.title === 'Elephant' && row.titleMarks.length > 0 &&
+          row.titleMarks.join('').toLowerCase().includes('eleph'))
+        results.pass('Highlighting marks title matches');
+      else
+        results.fail('Highlighting marks title matches', JSON.stringify(row));
+
+    } catch (e) {
+      results.error('Highlighting marks title matches', e);
+    }
+
+    // Highlighting on: a URL-only match is marked in the URL span
+    try {
+      await setSearchQuery(driver, '127.0.0.1');
+
+      const row = await getFirstRowMarks(driver);
+
+      if (row && row.urlMarks.length > 0 && row.titleMarks.length === 0)
+        results.pass('Highlighting marks URL matches');
+      else
+        results.fail('Highlighting marks URL matches', JSON.stringify(row));
+
+    } catch (e) {
+      results.error('Highlighting marks URL matches', e);
+    }
+
+    // Highlighting off: no marks anywhere
+    try {
+      await loadPopupWithHighlight(driver, popupUrl, false);
+      await setSearchQuery(driver, 'eleph');
+
+      const row = await getFirstRowMarks(driver);
+
+      if (row && row.title === 'Elephant' && row.totalMarks === 0)
+        results.pass('No highlighting when setting is off');
+      else
+        results.fail('No highlighting when setting is off', JSON.stringify(row));
+
+    } catch (e) {
+      results.error('No highlighting when setting is off', e);
+    }
+
     console.log('----- Keyboard Navigation -----');
 
     await driver.get(popupUrl);
@@ -370,6 +444,61 @@ async function main() {
 
     } catch (e) {
       results.error('Selected item visible after scroll', e);
+    }
+
+    console.log('----- Activating Search Results -----');
+
+    // The popup page is an extension page, so it can read tabs with browser.tabs directly.
+    // (Bridge calls only work while WebDriver is on a page where the bridge is injected.)
+    async function getActiveTabTitle() {
+      return driver.executeScript(async () => {
+        const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+        return tab ? tab.title : null;
+      });
+    }
+
+    // Brings the popup's own tab back to the front so each test starts from the same state
+    async function refocusPopupTab() {
+      await driver.executeScript(async () => {
+        const self = await browser.tabs.getCurrent();
+        await browser.tabs.update(self.id, { active: true });
+      });
+      await sleep(300);
+    }
+
+    // Runs a query in the popup, activates the first result, and returns the active tab's title.
+    // window.close is stubbed because the popup is opened as a normal tab here,
+    // and closing it would end the WebDriver session.
+    async function activateFirstResult(query, activate) {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      await refocusPopupTab();
+      await driver.executeScript(() => { window.close = () => {}; });
+      await setSearchQuery(driver, query);
+      await activate();
+      await sleep(500);
+      return getActiveTabTitle();
+    }
+
+    try {
+      const title = await activateFirstResult('giraffe', () => pressKey(driver, 'Enter'));
+
+      if (title === 'Giraffe') results.pass('Enter switches to the matched tab');
+      else results.fail('Enter switches to the matched tab', title);
+
+    } catch (e) {
+      results.error('Enter switches to the matched tab', e);
+    }
+
+    try {
+      const title = await activateFirstResult('dolphin', () =>
+        driver.executeScript(() => document.querySelector('#results li').click()));
+
+      if (title === 'Dolphin') results.pass('Click switches to the matched tab');
+      else results.fail('Click switches to the matched tab', title);
+
+    } catch (e) {
+      results.error('Click switches to the matched tab', e);
     }
 
   } catch (e) {

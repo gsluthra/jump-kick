@@ -246,7 +246,8 @@ function searchTabs(query) {
   const fuseResults = fuse.search(query);
   const tabResults = fuseResults.map(r => ({
     type: "tab",
-    ...r.item
+    item: r.item,
+    matches: r.matches
   }));
 
   const commandResults = getCommandResults(query).map(cmd => ({
