@@ -15,5 +15,5 @@ jobs:
         with:
           node-version: 20
       - uses: browser-actions/setup-firefox@v1
-      - run: npm install
+      - run: npm ci
       - run: HEADLESS=1 node test.js
