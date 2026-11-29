@@ -296,6 +296,16 @@ async function main() {
       results.error('Popup loads', e);
     }
 
+    try {
+      const title = await driver.executeScript(() => document.querySelector('.header .title').textContent);
+
+      if (title === 'Jump-Kick tab switcher') results.pass('Popup header reads "Jump-Kick tab switcher"');
+      else results.fail('Popup header reads "Jump-Kick tab switcher"', title);
+
+    } catch (e) {
+      results.error('Popup header reads "Jump-Kick tab switcher"', e);
+    }
+
     console.log('---- Search Tests -----');
 
     await bridge.init();
@@ -559,6 +569,49 @@ async function main() {
       }
     } catch (e) {
       results.error('Web search row when no tab matches', e);
+    }
+
+    // The quoted query sits on the same line as "Search the web for", not below it
+    try {
+      const layout = await driver.executeScript(() => {
+        const row = document.querySelector('#results li.web-search .command-row');
+        const quoted = row && row.querySelector('span');
+        if (!quoted) return null;
+        return {
+          rowTop: row.getBoundingClientRect().top,
+          quotedTop: quoted.getBoundingClientRect().top,
+          rowHeight: row.getBoundingClientRect().height,
+          lineHeight: quoted.getBoundingClientRect().height
+        };
+      });
+
+      if (layout && Math.abs(layout.quotedTop - layout.rowTop) < 4 &&
+          layout.rowHeight < layout.lineHeight * 1.5)
+        results.pass('Web search row shows on one line');
+      else
+        results.fail('Web search row shows on one line', JSON.stringify(layout));
+
+    } catch (e) {
+      results.error('Web search row shows on one line', e);
+    }
+
+    // Tab rows still show the title above the URL
+    try {
+      await setSearchQuery(driver, 'giraffe');
+      const layout = await driver.executeScript(() => {
+        const title = document.querySelector('#results li .tab-text > span:first-child');
+        const url = document.querySelector('#results li .tab-text > span.url');
+        if (!title || !url) return null;
+        return { titleBottom: title.getBoundingClientRect().bottom, urlTop: url.getBoundingClientRect().top };
+      });
+
+      if (layout && layout.urlTop >= layout.titleBottom - 1)
+        results.pass('Tab rows show the title above the URL');
+      else
+        results.fail('Tab rows show the title above the URL', JSON.stringify(layout));
+
+    } catch (e) {
+      results.error('Tab rows show the title above the URL', e);
     }
 
     console.log('----- What Gets Searched -----');

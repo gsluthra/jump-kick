@@ -362,6 +362,7 @@ function renderResults(results) {
       renderHighlighted(urlSpan, tab.url || "", result.matches, "url");
 
       const text = document.createElement("div");
+      text.className = "tab-text";
       text.append(titleSpan, urlSpan);
       li.append(icon, text);
     }

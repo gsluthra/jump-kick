@@ -100,12 +100,13 @@ li img {
   margin-right: 8px;
 }
 
-li div {
+/* Tab rows show the title above the URL */
+li .tab-text {
   display: flex;
   flex-direction: column;
 }
 
-li div span.url {
+li .tab-text span.url {
   font-size: 11px;
   color: gray;
 }
