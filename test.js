@@ -681,29 +681,128 @@ async function main() {
       results.error('Click switches to the matched tab', e);
     }
 
-    // Runs last because it reorders the window's tabs
+    console.log('----- Sorting with Pinned Tabs -----');
+
+    // Opens a new window with the given tabs, pins some of them, sorts that window with
+    // sortWindow() from popup.js, and returns the result. Also reports whether the
+    // popup's own window kept its tab order.
+    async function sortInNewWindow(specs, comparatorName) {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      return driver.executeScript(async (specs, comparatorName) => {
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const mainBefore = (await browser.tabs.query({ currentWindow: true })).map(t => t.id);
+
+        const win = await browser.windows.create({ url: specs.map(s => s.url) });
+        for (let i = 0; i < 50; i++) {
+          const tabs = await browser.tabs.query({ windowId: win.id });
+          if (tabs.length === specs.length && tabs.every(t => t.status === 'complete')) break;
+          await wait(200);
+        }
+
+        const created = await browser.tabs.query({ windowId: win.id });
+        for (let i = 0; i < specs.length; i++) {
+          if (specs[i].pinned) await browser.tabs.update(created[i].id, { pinned: true });
+        }
+
+        await sortWindow(window[comparatorName], win.id);
+
+        const after = (await browser.tabs.query({ windowId: win.id }))
+          .map(t => ({ title: t.title, host: new URL(t.url).hostname, pinned: t.pinned }));
+        const mainAfter = (await browser.tabs.query({ currentWindow: true })).map(t => t.id);
+        await browser.windows.remove(win.id);
+
+        return { after, mainUnchanged: JSON.stringify(mainBefore) === JSON.stringify(mainAfter) };
+      }, specs, comparatorName);
+    }
+
+    const page = (name, pinned = false) => ({ url: `http://127.0.0.1:8080/${name}`, pinned });
+
+    const sortCases = [
+      {
+        name: 'Sort by title keeps pinned tabs first and sorts each group',
+        specs: [page('z-pin-b', true), page('z-pin-a', true), page('charlie'), page('alpha'), page('bravo')],
+        comparator: 'byTitle',
+        expected: r => r.map(t => `${t.title}${t.pinned ? '*' : ''}`).join(',') ===
+          'z-pin-a*,z-pin-b*,alpha,bravo,charlie'
+      },
+      {
+        name: 'Sort by domain keeps pinned tabs first and sorts each group',
+        specs: [
+          { url: 'http://localhost:8080/d1', pinned: true },
+          { url: 'http://127.0.0.1:8080/d2', pinned: true },
+          { url: 'http://localhost:8080/d3', pinned: false },
+          { url: 'http://127.0.0.1:8080/d4', pinned: false }
+        ],
+        comparator: 'byDomain',
+        expected: r => r.map(t => `${t.host}${t.pinned ? '*' : ''}`).join(',') ===
+          '127.0.0.1*,localhost*,127.0.0.1,localhost'
+      },
+      {
+        name: 'Sort works with no pinned tabs',
+        specs: [page('charlie'), page('alpha'), page('bravo')],
+        comparator: 'byTitle',
+        expected: r => r.map(t => `${t.title}${t.pinned ? '*' : ''}`).join(',') === 'alpha,bravo,charlie'
+      },
+      {
+        name: 'Sort works when every tab is pinned',
+        specs: [page('charlie', true), page('alpha', true), page('bravo', true)],
+        comparator: 'byTitle',
+        expected: r => r.map(t => `${t.title}${t.pinned ? '*' : ''}`).join(',') === 'alpha*,bravo*,charlie*'
+      }
+    ];
+
+    for (const c of sortCases) {
+      try {
+        const result = await sortInNewWindow(c.specs, c.comparator);
+
+        if (c.expected(result.after) && result.mainUnchanged) results.pass(c.name);
+        else results.fail(c.name, JSON.stringify(result));
+
+      } catch (e) {
+        results.error(c.name, e);
+      }
+    }
+
+    // Runs last because it pins and reorders tabs in the popup's own window.
+    // Goes through the real ">title" command to cover the path users take.
     console.log('----- Running a Command -----');
 
     try {
       await driver.get(popupUrl);
       await sleep(1500);
       await refocusPopupTab();
+
+      // Pin two tabs so the command has to keep them in front
+      await driver.executeScript(async () => {
+        const tabs = await browser.tabs.query({ currentWindow: true });
+        for (const t of tabs.filter(t => t.title === 'Lemur' || t.title === 'Bobcat')) {
+          await browser.tabs.update(t.id, { pinned: true });
+        }
+      });
+
       await driver.executeScript(() => { window.close = () => {}; });
       await setSearchQuery(driver, '>title');
       await pressKey(driver, 'Enter');
       await sleep(2000);
 
-      const titles = await driver.executeScript(async () =>
-        (await browser.tabs.query({ currentWindow: true })).map(t => t.title || ''));
-      const sorted = [...titles].sort((a, b) => a.localeCompare(b));
+      const tabs = await driver.executeScript(async () =>
+        (await browser.tabs.query({ currentWindow: true }))
+          .map(t => ({ title: t.title || '', pinned: t.pinned })));
 
-      if (titles.length > 1 && JSON.stringify(titles) === JSON.stringify(sorted))
-        results.pass('">title" + Enter sorts tabs by title');
+      const isSorted = (list) => list.every((t, i) => i === 0 || list[i - 1].title.localeCompare(t.title) <= 0);
+      const pinned = tabs.filter(t => t.pinned);
+      const unpinned = tabs.filter(t => !t.pinned);
+      const pinnedFirst = tabs.findIndex(t => !t.pinned) === pinned.length;
+
+      if (pinned.map(t => t.title).join(',') === 'Bobcat,Lemur' &&
+          pinnedFirst && isSorted(pinned) && isSorted(unpinned) && unpinned.length > 1)
+        results.pass('">title" + Enter sorts tabs by title and keeps pinned tabs first');
       else
-        results.fail('">title" + Enter sorts tabs by title', JSON.stringify(titles));
+        results.fail('">title" + Enter sorts tabs by title and keeps pinned tabs first', JSON.stringify(tabs));
 
     } catch (e) {
-      results.error('">title" + Enter sorts tabs by title', e);
+      results.error('">title" + Enter sorts tabs by title and keeps pinned tabs first', e);
     }
 
   } catch (e) {
