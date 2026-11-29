@@ -21,8 +21,8 @@ Hit a shortcut, type a few letters, and *kick* straight to the tab you want.
 - ⌨️ **Keyboard First**  
   Navigate results with arrow keys and press **Enter** to switch.
 
-- ↕️ **Sort Commands (type `>`)**  
-  Type `>` to list commands, then sort the current window's tabs by **URL**, **domain**, **title**, or **last accessed**. Type more after `>` to filter, for example `>dom`.
+- ↕️ **Commands (type `>`)**  
+  Type `>` to list commands: sort the current window's tabs by **URL**, **domain**, **title**, or **last accessed**, or open the settings page. Type more after `>` to filter, for example `>dom` or `>settings`.
 
 - 🌓 **Auto Light/Dark Mode**  
   Matches your Firefox theme automatically.
@@ -55,7 +55,7 @@ You can change this anytime:
 
 1. Press the shortcut  
 2. Start typing part of a tab’s title or URL (the part before any `?` or `#`)  
-   - Or type `>` to see sorting commands, and keep typing to filter them (for example `>title`)
+   - Or type `>` to see commands, and keep typing to filter them (for example `>title`)
 3. Use ↑ ↓ arrow keys to select  
 4. Press **Enter** to jump
 
@@ -79,9 +79,11 @@ You can change this anytime:
 
 ## ⚙️ Settings
 
-Open:
+Open the settings page in any of these ways:
 
-**about:addons → Jump-Kick → Preferences**
+- Click the gear button in the top right corner of the popup
+- Type `>settings` in the popup and press **Enter**
+- **about:addons → Jump-Kick → Preferences**
 
 Available options:
 

@@ -339,7 +339,8 @@ async function main() {
       'Sort tabs by URL',
       'Sort tabs by domain',
       'Sort tabs by title',
-      'Sort tabs by last accessed'
+      'Sort tabs by last accessed',
+      'Open settings'
     ];
 
     // ">" on its own lists every command, in order, and nothing else
@@ -348,16 +349,22 @@ async function main() {
       const rows = await getCommandRows();
 
       if (JSON.stringify(rows.titles) === JSON.stringify(ALL_COMMANDS) && rows.otherRows === 0)
-        results.pass('Typing ">" shows only the 4 sorting commands');
+        results.pass('Typing ">" shows only the 5 commands');
       else
-        results.fail('Typing ">" shows only the 4 sorting commands', JSON.stringify(rows));
+        results.fail('Typing ">" shows only the 5 commands', JSON.stringify(rows));
 
     } catch (e) {
-      results.error('Typing ">" shows only the 4 sorting commands', e);
+      results.error('Typing ">" shows only the 5 commands', e);
     }
 
     // Text after ">" filters the commands
-    for (const [query, expected] of [['>dom', ['Sort tabs by domain']], ['> title', ['Sort tabs by title']]]) {
+    for (const [query, expected] of [
+      ['>dom', ['Sort tabs by domain']],
+      ['> title', ['Sort tabs by title']],
+      ['>settings', ['Open settings']],
+      ['>pref', ['Open settings']],
+      ['>options', ['Open settings']]
+    ]) {
       const name = `"${query}" filters to ${expected[0]}`;
       try {
         await setSearchQuery(driver, query);
@@ -435,6 +442,99 @@ async function main() {
     } catch (e) {
       results.error('Search placeholder mentions ">"', e);
     }
+
+    console.log('----- Opening Settings -----');
+
+    // Brings the popup's own tab back to the front so each test starts from the same state
+    async function refocusPopupTab() {
+      await driver.executeScript(async () => {
+        const self = await browser.tabs.getCurrent();
+        await browser.tabs.update(self.id, { active: true });
+      });
+      await sleep(300);
+    }
+
+    // Returns the settings page tabs and whether one of them is the active tab.
+    // Only works on an extension page.
+    async function getSettingsTabs() {
+      return driver.executeScript(async (url) => {
+        const tabs = (await browser.tabs.query({})).filter(t => t.url.startsWith(url));
+        return { count: tabs.length, active: tabs.some(t => t.active) };
+      }, optionsUrl);
+    }
+
+    async function closeSettingsTabs() {
+      await driver.executeScript(async (url) => {
+        const tabs = (await browser.tabs.query({})).filter(t => t.url.startsWith(url));
+        await browser.tabs.remove(tabs.map(t => t.id));
+      }, optionsUrl);
+      await sleep(300);
+    }
+
+    // The header button has a tooltip and a label, opens settings and closes the popup.
+    // window.close is stubbed because the popup is opened as a normal tab here.
+    try {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      await closeSettingsTabs();
+      const before = await getSettingsTabs();
+
+      const button = await driver.executeScript(() => {
+        const el = document.getElementById('settingsButton');
+        return el ? { title: el.title, label: el.getAttribute('aria-label') } : null;
+      });
+
+      await driver.executeScript(() => {
+        window.__closed = false;
+        window.close = () => { window.__closed = true; };
+        document.getElementById('settingsButton').click();
+      });
+      await sleep(1000);
+
+      const after = await getSettingsTabs();
+      const closed = await driver.executeScript(() => window.__closed);
+
+      if (button && button.title === 'Settings' && button.label === 'Open settings' &&
+          before.count === 0 && after.count === 1 && after.active && closed)
+        results.pass('Settings button opens the settings page and closes the popup');
+      else
+        results.fail('Settings button opens the settings page and closes the popup',
+          JSON.stringify({ button, before, after, closed }));
+
+    } catch (e) {
+      results.error('Settings button opens the settings page and closes the popup', e);
+    }
+
+    // ">settings" + Enter does the same through the command list
+    try {
+      await closeSettingsTabs();
+      await driver.get(popupUrl);
+      await sleep(1500);
+      await refocusPopupTab();
+
+      await driver.executeScript(() => {
+        window.__closed = false;
+        window.close = () => { window.__closed = true; };
+      });
+      await setSearchQuery(driver, '>settings');
+      await pressKey(driver, 'Enter');
+      await sleep(1000);
+
+      const after = await getSettingsTabs();
+      const closed = await driver.executeScript(() => window.__closed);
+
+      if (after.count === 1 && after.active && closed)
+        results.pass('">settings" + Enter opens the settings page and closes the popup');
+      else
+        results.fail('">settings" + Enter opens the settings page and closes the popup',
+          JSON.stringify({ after, closed }));
+
+    } catch (e) {
+      results.error('">settings" + Enter opens the settings page and closes the popup', e);
+    }
+
+    await closeSettingsTabs();
+    await refocusPopupTab();
 
     console.log('----- Web search fallback -----');
 
@@ -851,15 +951,6 @@ async function main() {
         const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
         return tab ? tab.title : null;
       });
-    }
-
-    // Brings the popup's own tab back to the front so each test starts from the same state
-    async function refocusPopupTab() {
-      await driver.executeScript(async () => {
-        const self = await browser.tabs.getCurrent();
-        await browser.tabs.update(self.id, { active: true });
-      });
-      await sleep(300);
     }
 
     // Runs a query in the popup, activates the first result, and returns the active tab's title.

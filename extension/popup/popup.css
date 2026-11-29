@@ -18,6 +18,14 @@
   color: #cbd5e1;
 }
 
+:root[data-theme="dark"] .settings-button {
+  color: #cbd5e1;
+}
+
+:root[data-theme="dark"] .settings-button:hover {
+  background: #1e293b;
+}
+
 :root[data-theme="dark"] li.selected {
   background-color: #2a3441;
 }
@@ -143,4 +151,26 @@ mark {
   padding: 2px 6px;
   border-radius: 6px;
   color: #4b5563;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.settings-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #4b5563;
+  cursor: pointer;
+}
+
+.settings-button:hover {
+  background: #f3f4f6;
 }
