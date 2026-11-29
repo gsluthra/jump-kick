@@ -122,6 +122,12 @@ async function getFirstRowMarks(driver) {
   });
 }
 
+// Returns the tab IDs of the popup's window, in order. Only works on an extension page.
+async function getTabOrder(driver) {
+  return driver.executeScript(async () =>
+    (await browser.tabs.query({ currentWindow: true })).map(t => t.id));
+}
+
 async function createTestTabs(bridge) {
   const animals = [
     "Alpaca", "Bobcat", "Crocodile", "Dolphin", "Elephant",
@@ -256,57 +262,118 @@ async function main() {
     await driver.get(popupUrl);
     await sleep(1500);
 
-    // Typing "sort" shows the sorting command rows (prepended)
-    try {
-      await setSearchQuery(driver, 'sort');
-
-      const commandTitles = await driver.executeScript(() => {
-        const rows = Array.from(document.querySelectorAll('#results li.command .command-row'));
-        return rows.map(r => (r.textContent || '').replace(/^⚡\s*/u, '').trim());
+    // Returns the titles of command rows and how many result rows are not commands
+    async function getCommandRows() {
+      return driver.executeScript(() => {
+        const items = Array.from(document.querySelectorAll('#results li'));
+        return {
+          titles: items
+            .filter(li => li.classList.contains('command'))
+            .map(li => (li.textContent || '').replace(/^\s*⚡\s*/u, '').trim()),
+          otherRows: items.filter(li => !li.classList.contains('command')).length
+        };
       });
-
-      const expected = [
-        'Sort tabs by URL',
-        'Sort tabs by domain',
-        'Sort tabs by title',
-        'Sort tabs by last accessed'
-      ];
-
-      const firstIsCommand = await driver.executeScript(() => {
-        const first = document.querySelector('#results li');
-        return !!first && first.classList.contains('command');
-      });
-
-      if (!firstIsCommand) {
-        results.fail('Sort commands prepended to results', 'First item not a command');
-      } else {
-        results.pass('Sort commands prepended to results');
-      }
-
-      if (commandTitles.length >= expected.length &&
-          expected.every((t, i) => commandTitles[i] === t)) {
-        results.pass('Typing "sort" shows 4 sorting commands');
-      } else {
-        results.fail('Typing "sort" shows 4 sorting commands', JSON.stringify({ commandTitles }));
-      }
-
-    } catch (e) {
-      results.error('Typing "sort" shows sorting commands', e);
     }
 
-    // Short query "s" should not show any commands
+    const ALL_COMMANDS = [
+      'Sort tabs by URL',
+      'Sort tabs by domain',
+      'Sort tabs by title',
+      'Sort tabs by last accessed'
+    ];
+
+    // ">" on its own lists every command, in order, and nothing else
     try {
-      await setSearchQuery(driver, 's');
+      await setSearchQuery(driver, '>');
+      const rows = await getCommandRows();
 
-      const commandCount = await driver.executeScript(() =>
-        document.querySelectorAll('#results li.command').length
-      );
-
-      if (commandCount === 0) results.pass('Short query does not show commands');
-      else results.fail('Short query does not show commands', commandCount);
+      if (JSON.stringify(rows.titles) === JSON.stringify(ALL_COMMANDS) && rows.otherRows === 0)
+        results.pass('Typing ">" shows only the 4 sorting commands');
+      else
+        results.fail('Typing ">" shows only the 4 sorting commands', JSON.stringify(rows));
 
     } catch (e) {
-      results.error('Short query does not show commands', e);
+      results.error('Typing ">" shows only the 4 sorting commands', e);
+    }
+
+    // Text after ">" filters the commands
+    for (const [query, expected] of [['>dom', ['Sort tabs by domain']], ['> title', ['Sort tabs by title']]]) {
+      const name = `"${query}" filters to ${expected[0]}`;
+      try {
+        await setSearchQuery(driver, query);
+        const rows = await getCommandRows();
+
+        if (JSON.stringify(rows.titles) === JSON.stringify(expected) && rows.otherRows === 0)
+          results.pass(name);
+        else
+          results.fail(name, JSON.stringify(rows));
+
+      } catch (e) {
+        results.error(name, e);
+      }
+    }
+
+    // Ordinary queries never show commands, including "sort" itself
+    try {
+      const shown = {};
+      for (const query of ['al', 'do', 're', 'ti', 'ur', 'sort', 's']) {
+        await setSearchQuery(driver, query);
+        const rows = await getCommandRows();
+        if (rows.titles.length > 0) shown[query] = rows.titles;
+      }
+
+      if (Object.keys(shown).length === 0)
+        results.pass('Queries without ">" show no commands');
+      else
+        results.fail('Queries without ">" show no commands', JSON.stringify(shown));
+
+    } catch (e) {
+      results.error('Queries without ">" show no commands', e);
+    }
+
+    // No match after ">" shows a placeholder row, and Enter on it does nothing
+    try {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      const before = await getTabOrder(driver);
+      await driver.executeScript(() => { window.__closed = false; window.close = () => { window.__closed = true; }; });
+      await setSearchQuery(driver, '>xyz');
+
+      const row = await driver.executeScript(() => {
+        const items = document.querySelectorAll('#results li');
+        return {
+          count: items.length,
+          isPlaceholder: items.length === 1 && items[0].classList.contains('no-commands'),
+          text: items[0] ? items[0].textContent.trim() : ''
+        };
+      });
+
+      await pressKey(driver, 'Enter');
+      await sleep(500);
+
+      const closed = await driver.executeScript(() => window.__closed);
+      const after = await getTabOrder(driver);
+
+      if (row.isPlaceholder && row.text === 'No matching commands' && !closed &&
+          JSON.stringify(before) === JSON.stringify(after))
+        results.pass('Unmatched ">" query shows "No matching commands" and Enter does nothing');
+      else
+        results.fail('Unmatched ">" query shows "No matching commands" and Enter does nothing',
+          JSON.stringify({ row, closed, orderChanged: JSON.stringify(before) !== JSON.stringify(after) }));
+
+    } catch (e) {
+      results.error('Unmatched ">" query shows "No matching commands" and Enter does nothing', e);
+    }
+
+    // The search box tells people about the prefix
+    try {
+      const placeholder = await driver.executeScript(() => document.getElementById('search').placeholder);
+
+      if (placeholder.includes('>')) results.pass('Search placeholder mentions ">"');
+      else results.fail('Search placeholder mentions ">"', placeholder);
+
+    } catch (e) {
+      results.error('Search placeholder mentions ">"', e);
     }
 
     console.log('----- Web search fallback -----');
@@ -575,6 +642,34 @@ async function main() {
       results.error('Enter switches to the matched tab', e);
     }
 
+    // "al" used to select "Sort tabs by URL" (keyword "alphabetical"), so Enter reordered tabs
+    try {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      await refocusPopupTab();
+      const before = await getTabOrder(driver);
+      const firstRow = await (async () => {
+        await setSearchQuery(driver, 'al');
+        return driver.executeScript(() => {
+          const span = document.querySelector('#results li div > span');
+          return span ? span.textContent : null;
+        });
+      })();
+
+      const title = await activateFirstResult('al', () => pressKey(driver, 'Enter'));
+      const after = await getTabOrder(driver);
+      const orderSame = JSON.stringify(before) === JSON.stringify(after);
+
+      if (firstRow && /al/i.test(firstRow) && title === firstRow && orderSame)
+        results.pass('"al" + Enter switches to the matched tab without sorting');
+      else
+        results.fail('"al" + Enter switches to the matched tab without sorting',
+          JSON.stringify({ firstRow, activated: title, orderSame }));
+
+    } catch (e) {
+      results.error('"al" + Enter switches to the matched tab without sorting', e);
+    }
+
     try {
       const title = await activateFirstResult('dolphin', () =>
         driver.executeScript(() => document.querySelector('#results li').click()));
@@ -584,6 +679,31 @@ async function main() {
 
     } catch (e) {
       results.error('Click switches to the matched tab', e);
+    }
+
+    // Runs last because it reorders the window's tabs
+    console.log('----- Running a Command -----');
+
+    try {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      await refocusPopupTab();
+      await driver.executeScript(() => { window.close = () => {}; });
+      await setSearchQuery(driver, '>title');
+      await pressKey(driver, 'Enter');
+      await sleep(2000);
+
+      const titles = await driver.executeScript(async () =>
+        (await browser.tabs.query({ currentWindow: true })).map(t => t.title || ''));
+      const sorted = [...titles].sort((a, b) => a.localeCompare(b));
+
+      if (titles.length > 1 && JSON.stringify(titles) === JSON.stringify(sorted))
+        results.pass('">title" + Enter sorts tabs by title');
+      else
+        results.fail('">title" + Enter sorts tabs by title', JSON.stringify(titles));
+
+    } catch (e) {
+      results.error('">title" + Enter sorts tabs by title', e);
     }
 
   } catch (e) {

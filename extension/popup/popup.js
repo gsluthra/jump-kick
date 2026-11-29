@@ -59,14 +59,22 @@ const COMMANDS = [
   }
 ];
 
-function getCommandResults(query) {
+// Commands are only shown when the query starts with this prefix,
+// so ordinary searches like "al" or "do" never select a command by accident.
+const COMMAND_PREFIX = ">";
 
-  const q = query.toLowerCase();
-  if (!q || q.length < 2) return []; // don’t show sort commands for just “s”
+function isCommandQuery(query) {
+  return query.trimStart().startsWith(COMMAND_PREFIX);
+}
+
+// Returns the commands matching the text after the prefix. An empty filter matches all.
+function getCommandResults(query) {
+  const filter = query.trimStart().slice(COMMAND_PREFIX.length).trim().toLowerCase();
+  if (!filter) return COMMANDS;
 
   return COMMANDS.filter(cmd =>
-    cmd.title.toLowerCase().includes(q) ||
-    cmd.keywords.some(k => k.includes(q))
+    cmd.title.toLowerCase().includes(filter) ||
+    cmd.keywords.some(k => k.includes(filter))
   );
 }
 
@@ -167,6 +175,8 @@ function renderHighlighted(el, text, matches, key) {
 }
 
 async function activateResult(result) {
+  if (result.type === "noCommands") return;
+
   if (result.type === "command" && typeof result.action === "function") {
     await result.action();
     window.close();
@@ -195,7 +205,13 @@ function renderResults(results) {
     const tab = result.item || result;
 
     const li = document.createElement("li");
-    if (result.type === "webSearch") {
+    if (result.type === "noCommands") {
+      li.classList.add("no-commands");
+      const row = document.createElement("div");
+      row.className = "command-row";
+      row.textContent = "No matching commands";
+      li.appendChild(row);
+    } else if (result.type === "webSearch") {
       li.classList.add("web-search");
       const row = document.createElement("div");
       row.className = "command-row";
@@ -256,26 +272,24 @@ function activateTab(tab) {
 function searchTabs(query) {
   if (!query) return allTabs.map(tab => ({ item: tab, matches: [] }));
 
+  if (isCommandQuery(query)) {
+    const commandResults = getCommandResults(query).map(cmd => ({
+      type: "command",
+      title: cmd.title,
+      action: cmd.action
+    }));
+    return commandResults.length > 0 ? commandResults : [{ type: "noCommands" }];
+  }
+
   const fuseResults = fuse.search(query);
-  const tabResults = fuseResults.map(r => ({
+  const results = fuseResults.map(r => ({
     type: "tab",
     item: r.item,
     matches: r.matches
   }));
 
-  const commandResults = getCommandResults(query).map(cmd => ({
-    type: "command",
-    title: cmd.title,
-    action: cmd.action
-  }));
-
-  const results = [
-    ...commandResults,
-    ...tabResults
-  ];
-
   const q = query.trim();
-  if (q.length > 0 && tabResults.length === 0) {
+  if (q.length > 0 && results.length === 0) {
     results.push({
       type: "webSearch",
       query: q
