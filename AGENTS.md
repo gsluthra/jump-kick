@@ -16,7 +16,8 @@ There is no build step and no bundler. The files in `extension/` are loaded by F
 - `extension/background/background.js`: opens the popup from the keyboard shortcut and sets the toolbar tooltip.
 - `extension/options/`: the settings page. Settings are stored in `browser.storage.local`.
 - `test.js`: Selenium integration tests that load the extension into a real Firefox.
-- `zip-package.sh`: builds `jump-kick.zip` for uploading to addons.mozilla.org.
+- `zip-package.sh`: builds `jump-kick.zip` for uploading to addons.mozilla.org. It lists every packaged file explicitly, so add new extension files there. The zip is ignored by git: attach builds to GitHub Releases instead of committing them.
+- `assets/`: source artwork that isn't shipped in the extension.
 - `screenshots/`: images used by `README.md`.
 
 ## Running and testing
