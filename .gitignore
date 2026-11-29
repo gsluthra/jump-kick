@@ -1,5 +1,4 @@
 node_modules/
-package-lock.json
 
 # macOS Finder metadata
 .DS_Store
