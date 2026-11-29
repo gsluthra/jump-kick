@@ -97,6 +97,9 @@ async function getScrollTop(driver) {
 
 // Sets the highlight preference and reloads the popup, since the popup reads it on load
 async function loadPopupWithHighlight(driver, popupUrl, enabled) {
+  // Open the popup first: browser.storage only exists on extension pages
+  await driver.get(popupUrl);
+  await sleep(500);
   await driver.executeScript((on) =>
     browser.storage.local.set({ highlightEnabled: on }), enabled);
   await driver.get(popupUrl);
@@ -380,6 +383,88 @@ async function main() {
     } catch (e) {
       results.error('No highlighting when setting is off', e);
     }
+
+    console.log('----- HTML in Tab Titles -----');
+
+    // Page titles are controlled by web pages, so they must show as literal text.
+    const HTML_TITLE = '<b>Zebra</b> & <img src=y> &amp;';
+
+    try {
+      await bridge.init();
+      const tab = await bridge.createTab('http://127.0.0.1:8080/html-title');
+      await bridge.waitForTabLoad(tab.id);
+      await bridge.executeInTab(tab.id, `document.title = ${JSON.stringify(HTML_TITLE)}`);
+      await sleep(300);
+    } catch (e) {
+      results.error('Create tab with HTML-like title', e);
+    }
+
+    // Checks the first result row for the literal title and for injected elements
+    async function inspectHtmlTitleRow() {
+      return driver.executeScript(() => {
+        const li = document.querySelector('#results li');
+        if (!li) return null;
+        const titleSpan = li.querySelector('div > span');
+        return {
+          title: titleSpan ? titleSpan.textContent : '',
+          boldCount: li.querySelectorAll('b').length,
+          imgCount: li.querySelectorAll('img').length,
+          markCount: li.querySelectorAll('mark').length
+        };
+      });
+    }
+
+    for (const highlight of [false, true]) {
+      const name = `HTML in title shows as text (highlighting ${highlight ? 'on' : 'off'})`;
+      try {
+        await loadPopupWithHighlight(driver, popupUrl, highlight);
+        await setSearchQuery(driver, 'zebra');
+
+        const row = await inspectHtmlTitleRow();
+        const ok = row &&
+          row.title === HTML_TITLE &&
+          row.boldCount === 0 &&
+          row.imgCount === 1 &&                       // only the favicon
+          (highlight ? row.markCount > 0 : row.markCount === 0);
+
+        if (ok) results.pass(name);
+        else results.fail(name, JSON.stringify(row));
+
+      } catch (e) {
+        results.error(name, e);
+      }
+    }
+
+    // A favicon URL can't break out of the src attribute.
+    // Rendered directly, since a real tab's favicon URL can't be set reliably from a test.
+    try {
+      const evilIcon = 'https://example.invalid/icon.png" data-injected="1';
+
+      const img = await driver.executeScript((iconUrl) => {
+        renderResults([{
+          type: 'tab',
+          item: { id: -1, windowId: -1, title: 'Icon test', url: 'https://example.invalid/', favIconUrl: iconUrl },
+          matches: []
+        }]);
+        const el = document.querySelector('#results li img');
+        return el ? {
+          src: el.getAttribute('src'),
+          injected: el.hasAttribute('data-injected'),
+          attrs: Array.from(el.attributes).map(a => a.name).sort()
+        } : null;
+      }, evilIcon);
+
+      if (img && img.src === evilIcon && !img.injected)
+        results.pass('Favicon URL stays inside the src attribute');
+      else
+        results.fail('Favicon URL stays inside the src attribute', JSON.stringify(img));
+
+    } catch (e) {
+      results.error('Favicon URL stays inside the src attribute', e);
+    }
+
+    // Reset the preference so later tests start from the default
+    await loadPopupWithHighlight(driver, popupUrl, false);
 
     console.log('----- Keyboard Navigation -----');
 
