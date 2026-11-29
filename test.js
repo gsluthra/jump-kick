@@ -571,13 +571,16 @@ async function main() {
       results.error('Web search row when no tab matches', e);
     }
 
-    // The quoted query sits on the same line as "Search the web for", not below it
+    // The quoted query sits on the same line as "Search the web for", not below it.
+    // Uses a short query so it fits on one line with any platform's default font.
     try {
+      await setSearchQuery(driver, 'qzxvk');
       const layout = await driver.executeScript(() => {
         const row = document.querySelector('#results li.web-search .command-row');
         const quoted = row && row.querySelector('span');
         if (!quoted) return null;
         return {
+          flexDirection: getComputedStyle(row).flexDirection,
           rowTop: row.getBoundingClientRect().top,
           quotedTop: quoted.getBoundingClientRect().top,
           rowHeight: row.getBoundingClientRect().height,
@@ -585,7 +588,8 @@ async function main() {
         };
       });
 
-      if (layout && Math.abs(layout.quotedTop - layout.rowTop) < 4 &&
+      if (layout && layout.flexDirection !== 'column' &&
+          Math.abs(layout.quotedTop - layout.rowTop) < 4 &&
           layout.rowHeight < layout.lineHeight * 1.5)
         results.pass('Web search row shows on one line');
       else
