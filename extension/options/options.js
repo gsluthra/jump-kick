@@ -1,10 +1,21 @@
 const toggle = document.getElementById("highlightToggle");
 
-// Load setting
+const searchModeInputs = document.querySelectorAll('input[name="searchMode"]');
+
+// Load settings
 async function loadSettings() {
-  const stored = await browser.storage.local.get("highlightEnabled");
+  const stored = await browser.storage.local.get(["highlightEnabled", "searchMode"]);
   toggle.checked = stored.highlightEnabled || false;
+
+  const mode = stored.searchMode === "exact" ? "exact" : "fuzzy";
+  searchModeInputs.forEach(input => { input.checked = input.value === mode; });
 }
+
+searchModeInputs.forEach(input => {
+  input.addEventListener("change", async () => {
+    if (input.checked) await browser.storage.local.set({ searchMode: input.value });
+  });
+});
 
 // Save setting
 toggle.addEventListener("change", async () => {

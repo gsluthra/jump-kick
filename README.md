@@ -10,7 +10,10 @@ Hit a shortcut, type a few letters, and *kick* straight to the tab you want.
 ## ⚡ Features
 
 - 🔍 **Fuzzy Search Across All Tabs**  
-  Find tabs by partial words, acronyms, or fragments of URLs.
+  Find tabs by partial words, acronyms, or fragments of URLs. The part of a URL after `?` or `#` isn't searched, so tracking parameters and ids don't cause false matches.
+
+- 🎚️ **Exact Search Mode**  
+  With many tabs open, switch to Exact mode in Settings to show only tabs that contain what you typed. With several words, for example `github pulls`, a tab must contain all of them.
 
 - 🕒 **Smart Ordering**  
   Recently used tabs appear first, so the ones you care about are always on top.
@@ -51,7 +54,7 @@ You can change this anytime:
 ## 🖱 How to Use
 
 1. Press the shortcut  
-2. Start typing part of a tab’s title or URL  
+2. Start typing part of a tab’s title or URL (the part before any `?` or `#`)  
    - Or type `>` to see sorting commands, and keep typing to filter them (for example `>title`)
 3. Use ↑ ↓ arrow keys to select  
 4. Press **Enter** to jump
@@ -82,6 +85,7 @@ Open:
 
 Available options:
 
+- Search mode: **Fuzzy** (default) or **Exact**
 - Toggle highlighting of matched search characters
 
 ---
@@ -104,7 +108,7 @@ Jump-Kick gives you:
 Jump-Kick:
 
 - Does **not** collect data  
-- Reads tab titles and URLs **locally** to power fuzzy search  
+- Reads tab titles and URLs **locally** to power search  
 - If you use the **web search** row, Firefox performs that search the same way as from the address bar (your chosen search engine)
 
 ---
@@ -135,7 +139,7 @@ This extension is built using the Firefox WebExtensions API.
 
 Main components (under `extension/`):
 
-- `extension/popup/` — Popup UI (`popup.html`, `popup.js`, `popup.css`) + fuzzy search  
+- `extension/popup/` — Popup UI (`popup.html`, `popup.js`, `popup.css`) + fuzzy and exact search  
 - `extension/background/` — Keyboard shortcut + tooltip (`background.js`)  
 - `extension/options/` — Settings page (`options.html`, `options.js`, `options.css`)  
 - `fuse.min.js` (in `extension/popup/`) — Fuse.js fuzzy search library

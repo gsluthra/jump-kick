@@ -28,7 +28,10 @@ const searchInput = document.getElementById("search");
 const resultsList = document.getElementById("results");
 
 let allTabs = [];
+let searchEntries = [];
 let fuse;
+let highlightEnabled = false;
+let searchMode = "fuzzy"; // "fuzzy" or "exact"
 let selectedIndex = 0;
 let currentResults = [];
 
@@ -126,19 +129,21 @@ themeQuery.addEventListener("change", applyTheme);
 
 
 async function loadTabs() {
-  // Load highlight setting  
-  const stored = await browser.storage.local.get("highlightEnabled");
-  highlightEnabled = stored.highlightEnabled === true
+  const stored = await browser.storage.local.get(["highlightEnabled", "searchMode"]);
+  highlightEnabled = stored.highlightEnabled === true;
+  searchMode = stored.searchMode === "exact" ? "exact" : "fuzzy";
 
   allTabs = await browser.tabs.query({});
 
   // Sort by most recently used
   allTabs.sort((a, b) => b.lastAccessed - a.lastAccessed);
 
-  fuse = new Fuse(allTabs, {
+  searchEntries = allTabs.map(toSearchEntry);
+
+  fuse = new Fuse(searchEntries, {
     keys: [
       { name: "title", weight: 0.7 },
-      { name: "url", weight: 0.3 }
+      { name: "path", weight: 0.3 }
     ],
     threshold: 0.4,
     distance: 200,
@@ -146,6 +151,104 @@ async function loadTabs() {
     minMatchCharLength: 2,
     includeMatches: true
   });
+}
+
+// The part of a URL that is searched: everything after the scheme, up to the query
+// string or fragment. "https://github.com/a/b?q=1#top" gives "github.com/a/b".
+// The query string and fragment are left out because they are mostly ids and
+// tracking parameters, which cause false matches. `offset` is where `path` starts
+// inside the full URL, so match positions can be mapped back for highlighting.
+function searchableUrl(url) {
+  url = url || "";
+  const scheme = url.match(/^[a-z][a-z0-9+.-]*:\/\//i);
+  const offset = scheme ? scheme[0].length : 0;
+  const rest = url.slice(offset);
+  const cut = rest.search(/[?#]/);
+  return { path: cut === -1 ? rest : rest.slice(0, cut), offset };
+}
+
+function toSearchEntry(tab) {
+  const { path, offset } = searchableUrl(tab.url);
+  return { tab, title: tab.title || "", path, urlOffset: offset };
+}
+
+// Converts matches on an entry's "title" and "path" into one match each on the tab's
+// "title" and full "url", which is what the result rows display. A multi-word search
+// returns several matches per key, so their ranges are combined, sorted and merged.
+function toDisplayMatches(matches, entry) {
+  const byKey = { title: [], url: [] };
+  for (const m of matches || []) {
+    if (m.key === "path") {
+      byKey.url.push(...m.indices.map(([s, e]) => [s + entry.urlOffset, e + entry.urlOffset]));
+    } else if (m.key === "title") {
+      byKey.title.push(...m.indices);
+    }
+  }
+
+  return Object.entries(byKey)
+    .filter(([, indices]) => indices.length > 0)
+    .map(([key, indices]) => ({ key, indices: mergeRanges(indices) }));
+}
+
+function mergeRanges(ranges) {
+  const sorted = ranges.map(([s, e]) => [s, e]).sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const range of sorted) {
+    const last = merged[merged.length - 1];
+    if (last && range[0] <= last[1] + 1) last[1] = Math.max(last[1], range[1]);
+    else merged.push(range);
+  }
+  return merged;
+}
+
+function queryWords(query) {
+  return query.trim().split(/\s+/).filter(Boolean);
+}
+
+// Fuzzy mode. Each word is matched on its own, in the title or the URL path, and a tab
+// must match every word. Searching the whole query as one pattern would need the words
+// to sit close together, so "git jum" would miss "GitHub - gsluthra/jump-kick".
+function fuzzySearch(query) {
+  const words = queryWords(query);
+  if (words.length === 1) return fuse.search(words[0]);
+
+  return fuse.search({
+    $and: words.map(word => ({ $or: [{ title: word }, { path: word }] }))
+  });
+}
+
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// Exact mode: case-insensitive substring match. Every word of the query must appear
+// in the title or the URL path. Results keep the most-recently-used order.
+function exactSearch(query) {
+  const patterns = queryWords(query)
+    .map(word => new RegExp(escapeRegExp(word), "iu"));
+
+  const results = [];
+  for (const entry of searchEntries) {
+    const indices = { title: [], path: [] };
+    const allFound = patterns.every(re => {
+      let found = false;
+      for (const key of ["title", "path"]) {
+        const m = re.exec(entry[key]);
+        if (m) {
+          indices[key].push([m.index, m.index + m[0].length - 1]);
+          found = true;
+        }
+      }
+      return found;
+    });
+    if (!allFound) continue;
+
+    const matches = ["title", "path"]
+      .filter(key => indices[key].length > 0)
+      .map(key => ({ key, indices: indices[key].sort((a, b) => a[0] - b[0]) }));
+    results.push({ item: entry, matches });
+  }
+  return results;
 }
 
 // Fills `el` with `text`, wrapping matched ranges in <mark> when highlighting is on.
@@ -270,7 +373,7 @@ function activateTab(tab) {
 }
 
 function searchTabs(query) {
-  if (!query) return allTabs.map(tab => ({ item: tab, matches: [] }));
+  if (!query.trim()) return allTabs.map(tab => ({ item: tab, matches: [] }));
 
   if (isCommandQuery(query)) {
     const commandResults = getCommandResults(query).map(cmd => ({
@@ -281,11 +384,11 @@ function searchTabs(query) {
     return commandResults.length > 0 ? commandResults : [{ type: "noCommands" }];
   }
 
-  const fuseResults = fuse.search(query);
-  const results = fuseResults.map(r => ({
+  const matched = searchMode === "exact" ? exactSearch(query) : fuzzySearch(query);
+  const results = matched.map(r => ({
     type: "tab",
-    item: r.item,
-    matches: r.matches
+    item: r.item.tab,
+    matches: toDisplayMatches(r.matches, r.item)
   }));
 
   const q = query.trim();

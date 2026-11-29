@@ -58,11 +58,13 @@ h1 {
   cursor: pointer;
 }
 
-.setting input[type="checkbox"] {
+.setting input[type="checkbox"],
+.setting input[type="radio"] {
   margin-top: 4px;
   width: 18px;
   height: 18px;
   accent-color: var(--accent);
+  flex-shrink: 0;
 }
 
 .setting-title {
@@ -125,4 +127,7 @@ h1 {
   font-size: 12px;
   color: var(--subtext);
   line-height: 1.4;
+}
+.setting.option {
+  margin-top: 12px;
 }
