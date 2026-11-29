@@ -14,8 +14,35 @@ const {
   sleep, TestResults
 } = require('selenium-webext-bridge');
 
+const firefox = require('selenium-webdriver/firefox');
+const { getBinaryPaths } = require('selenium-webdriver/common/driverFinder');
+
 const EXT_DIR = path.join(__dirname, 'extension');
 const EXT_ID = 'jump-kick@addon';
+
+/**
+ * Starts geckodriver with --allow-system-access and points Selenium at it.
+ *
+ * Newer Firefox versions block WebDriver from opening about:config and
+ * moz-extension:// pages unless geckodriver runs with this flag. The tests need
+ * both: the bridge reads the extension's UUID from about:config, and every test
+ * opens the popup or options page by its moz-extension:// URL. launchBrowser()
+ * can't pass flags to geckodriver, so we start it here and set
+ * SELENIUM_REMOTE_URL, which Selenium's Builder (used inside launchBrowser)
+ * connects to. Don't remove this unless launchBrowser() gains a way to pass it.
+ *
+ * Returns the running service. Call service.kill() when the tests finish.
+ */
+async function startGeckodriver() {
+  const { driverPath, browserPath } = getBinaryPaths(new firefox.Options());
+
+  const builder = new firefox.ServiceBuilder(driverPath).addArguments('--allow-system-access');
+  if (browserPath) builder.addArguments('--binary', browserPath);
+
+  const service = builder.build();
+  process.env.SELENIUM_REMOTE_URL = await service.start();
+  return service;
+}
 
 const IS_MAC = process.platform === 'darwin';
 const EXPECTED_SHORTCUT_FRAGMENT = IS_MAC ? 'Command+Shift+Space' : 'Ctrl+Shift+Space';
@@ -88,11 +115,13 @@ async function main() {
   const server = await createTestServer({ port: 8080 });
 
   let browser;
+  let geckodriver;
   let extBaseUrl;
 
   try {
 
     console.log('Setting up Firefox');
+    geckodriver = await startGeckodriver();
     browser = await launchBrowser({
       extensions: [EXT_DIR]
     });
@@ -348,6 +377,7 @@ async function main() {
 
   } finally {
     await cleanupBrowser(browser);
+    if (geckodriver) await geckodriver.kill();
     server.close();
   }
 
