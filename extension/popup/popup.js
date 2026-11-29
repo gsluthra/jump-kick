@@ -59,8 +59,19 @@ const COMMANDS = [
     title: "Sort tabs by last accessed",
     keywords: ["sort", "recent"],
     action: () => sortWindow(byLastAccessed)
+  },
+  {
+    id: "open-settings",
+    title: "Open settings",
+    keywords: ["settings", "preferences", "options"],
+    action: openSettings
   }
 ];
+
+// Opens the extension's settings page in a tab
+function openSettings() {
+  return browser.runtime.openOptionsPage();
+}
 
 // Commands are only shown when the query starts with this prefix,
 // so ordinary searches like "al" or "do" never select a command by accident.
@@ -93,6 +104,11 @@ async function loadShortcutHint() {
 }
 
 loadShortcutHint();
+
+document.getElementById("settingsButton").addEventListener("click", async () => {
+  await openSettings();
+  window.close();
+});
 
 //Force focus on the search input
 function forceFocus() {
