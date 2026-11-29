@@ -1,0 +1,43 @@
+# AGENTS.md
+
+Guidance for AI coding agents working in this repository. `CLAUDE.md` is a symlink to this file, so edit `AGENTS.md` only.
+
+## Project
+
+Jump-Kick is a Firefox extension (Manifest V2) for switching between open tabs with a fuzzy search popup. It is published on addons.mozilla.org as "Jump-Kick: Quick Tab Switcher".
+
+There is no build step and no bundler. The files in `extension/` are loaded by Firefox exactly as written.
+
+## Layout
+
+- `extension/manifest.json`: extension manifest. The version here is the released version.
+- `extension/popup/`: the popup UI. `popup.js` holds the search, rendering, keyboard handling and the sort commands.
+- `extension/popup/fuse.min.js`: vendored Fuse.js 7.1.0. Don't edit it.
+- `extension/background/background.js`: opens the popup from the keyboard shortcut and sets the toolbar tooltip.
+- `extension/options/`: the settings page. Settings are stored in `browser.storage.local`.
+- `test.js`: Selenium integration tests that load the extension into a real Firefox.
+- `zip-package.sh`: builds `jump-kick.zip` for uploading to addons.mozilla.org.
+- `screenshots/`: images used by `README.md`.
+
+## Running and testing
+
+- Load the extension for manual testing: open `about:debugging` in Firefox, choose "This Firefox", click "Load Temporary Add-on", and select `extension/manifest.json`.
+- Install test dependencies with `npm install`.
+- Run the tests with `./run-tests.sh` (headless) or `node test.js` (shows the browser). Firefox must be installed.
+- CI runs the same tests on every push and pull request to `main` (`.github/workflows/test.yml`).
+- Add or update a test in `test.js` for every behavior change. A fix should come with a test that fails without it.
+
+## Code conventions
+
+- Use plain JavaScript with the `browser.*` WebExtensions API. Don't add frameworks or a build step.
+- Insert tab titles, URLs and other page-controlled text with `textContent` or DOM APIs. Don't put them into `innerHTML`.
+- Don't add manifest permissions unless the change needs them, and say why in the pull request.
+- If a change affects what users see or do, update `README.md` to match.
+
+## Git and GitHub
+
+- Commit only when asked, and never push unless the request explicitly says to.
+- Don't add any AI attribution to commits or pull requests. This means no `Co-Authored-By: Claude` trailer, no "Generated with Claude Code" line, and no similar text.
+- Work on a branch, not directly on `main`.
+- Issue titles start with the issue number in brackets, for example `[4] Match highlighting doesn't work on search results`. Create the issue first, then edit the title once the number is known.
+- Every issue has a "Done When" section with a checklist of things that can be verified. Before calling an issue finished, go through each item and confirm it, including a passing test run.
