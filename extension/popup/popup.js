@@ -140,23 +140,30 @@ async function loadTabs() {
   });
 }
 
-function highlightMatches(text, matches, key) {
-  if (!highlightEnabled || !matches) return text;
+// Fills `el` with `text`, wrapping matched ranges in <mark> when highlighting is on.
+// Uses text nodes only, so page-controlled text (titles, URLs) is never parsed as HTML.
+function renderHighlighted(el, text, matches, key) {
+  el.replaceChildren();
 
-  const match = matches.find(m => m.key === key);
-  if (!match) return text;
+  const match = highlightEnabled && matches
+    ? matches.find(m => m.key === key)
+    : null;
 
-  let highlighted = "";
+  if (!match) {
+    el.textContent = text;
+    return;
+  }
+
   let lastIndex = 0;
-
   match.indices.forEach(([start, end]) => {
-    highlighted += text.slice(lastIndex, start);
-    highlighted += `<mark>${text.slice(start, end + 1)}</mark>`;
+    if (start < lastIndex) return; // skip overlapping ranges
+    el.append(text.slice(lastIndex, start));
+    const mark = document.createElement("mark");
+    mark.textContent = text.slice(start, end + 1);
+    el.append(mark);
     lastIndex = end + 1;
   });
-
-  highlighted += text.slice(lastIndex);
-  return highlighted;
+  el.append(text.slice(lastIndex));
 }
 
 async function activateResult(result) {
@@ -181,7 +188,7 @@ async function activateResult(result) {
 }
 
 function renderResults(results) {
-  resultsList.innerHTML = "";
+  resultsList.replaceChildren();
 
   results.forEach((result, index) => {
     const isCommand = result.type === "command";
@@ -202,20 +209,26 @@ function renderResults(results) {
       li.appendChild(row);
     } else if (isCommand) {
       li.classList.add("command");
-      li.innerHTML = `
-        <div class="command-row">⚡ ${result.title}</div>
-      `;
+      const row = document.createElement("div");
+      row.className = "command-row";
+      row.textContent = `⚡ ${result.title}`;
+      li.appendChild(row);
     } else {
-      const title = highlightMatches(tab.title || tab.url, result.matches || [], "title");
-      const url = highlightMatches(tab.url || "", result.matches || [], "url");
+      const icon = document.createElement("img");
+      icon.width = 16;
+      icon.height = 16;
+      if (tab.favIconUrl) icon.src = tab.favIconUrl;
 
-      li.innerHTML = `
-        <img src="${tab.favIconUrl || ''}" width="16" height="16">
-        <div>
-          <span>${title}</span>
-          <span class="url">${url}</span>
-        </div>
-      `;
+      const titleSpan = document.createElement("span");
+      renderHighlighted(titleSpan, tab.title || tab.url || "", result.matches, "title");
+
+      const urlSpan = document.createElement("span");
+      urlSpan.className = "url";
+      renderHighlighted(urlSpan, tab.url || "", result.matches, "url");
+
+      const text = document.createElement("div");
+      text.append(titleSpan, urlSpan);
+      li.append(icon, text);
     }
 
     if (index === selectedIndex) li.classList.add("selected");
