@@ -37,25 +37,25 @@ const COMMANDS = [
     id: "sort-url",
     title: "Sort tabs by URL",
     keywords: ["sort", "url", "alphabetical"],
-    action: sortTabsByURL
+    action: () => sortWindow(byUrl)
   },
   {
     id: "sort-domain",
     title: "Sort tabs by domain",
     keywords: ["sort", "domain"],
-    action: sortTabsByDomain
+    action: () => sortWindow(byDomain)
   },
   {
     id: "sort-title",
     title: "Sort tabs by title",
     keywords: ["sort", "title"],
-    action: sortTabsByTitle
+    action: () => sortWindow(byTitle)
   },
   {
     id: "sort-recent",
     title: "Sort tabs by last accessed",
     keywords: ["sort", "recent"],
-    action: sortTabsByLastAccessed
+    action: () => sortWindow(byLastAccessed)
   }
 ];
 
@@ -301,16 +301,21 @@ function searchTabs(query) {
 
 // Methods to sort tabs
 
-async function sortTabsByURL() {
-  const tabs = await browser.tabs.query({ currentWindow: true });
+// Comparators for the sort commands. Missing values sort as empty strings.
+function byUrl(a, b) {
+  return (a.url || "").localeCompare(b.url || "");
+}
 
-  const sorted = [...tabs].sort((a, b) =>
-    (a.url || "").localeCompare(b.url || "")
-  );
+function byDomain(a, b) {
+  return getDomain(a.url).localeCompare(getDomain(b.url));
+}
 
-  for (let i = 0; i < sorted.length; i++) {
-    await browser.tabs.move(sorted[i].id, { index: i });
-  }
+function byTitle(a, b) {
+  return (a.title || "").localeCompare(b.title || "");
+}
+
+function byLastAccessed(a, b) {
+  return b.lastAccessed - a.lastAccessed;
 }
 
 function getDomain(url) {
@@ -321,39 +326,19 @@ function getDomain(url) {
   }
 }
 
-async function sortTabsByDomain() {
-  const tabs = await browser.tabs.query({ currentWindow: true });
+// Sorts a window's tabs with `compare` (the current window unless `windowId` is given).
+// Firefox keeps pinned tabs before unpinned ones, so each group is sorted on its own
+// and moved in a single call.
+async function sortWindow(compare, windowId = browser.windows.WINDOW_ID_CURRENT) {
+  const tabs = await browser.tabs.query({ windowId });
+  const pinned = tabs.filter(t => t.pinned).sort(compare);
+  const unpinned = tabs.filter(t => !t.pinned).sort(compare);
 
-  const sorted = [...tabs].sort((a, b) =>
-    getDomain(a.url).localeCompare(getDomain(b.url))
-  );
-
-  for (let i = 0; i < sorted.length; i++) {
-    await browser.tabs.move(sorted[i].id, { index: i });
+  if (pinned.length) {
+    await browser.tabs.move(pinned.map(t => t.id), { index: 0 });
   }
-}
-
-async function sortTabsByTitle() {
-  const tabs = await browser.tabs.query({ currentWindow: true });
-
-  const sorted = [...tabs].sort((a, b) =>
-    (a.title || "").localeCompare(b.title || "")
-  );
-
-  for (let i = 0; i < sorted.length; i++) {
-    await browser.tabs.move(sorted[i].id, { index: i });
-  }
-}
-
-async function sortTabsByLastAccessed() {
-  const tabs = await browser.tabs.query({ currentWindow: true });
-
-  const sorted = [...tabs].sort((a, b) =>
-    b.lastAccessed - a.lastAccessed
-  );
-
-  for (let i = 0; i < sorted.length; i++) {
-    await browser.tabs.move(sorted[i].id, { index: i });
+  if (unpinned.length) {
+    await browser.tabs.move(unpinned.map(t => t.id), { index: pinned.length });
   }
 }
 
