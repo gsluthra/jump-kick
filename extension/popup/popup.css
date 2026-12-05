@@ -96,6 +96,10 @@ li.no-commands {
   color: gray;
 }
 
+li.status {
+  cursor: default;
+}
+
 li img {
   margin-right: 8px;
 }

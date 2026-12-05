@@ -91,6 +91,24 @@ const COMMANDS = [
     action: () => closeTabs(otherTabs)
   },
   {
+    id: "copy-url",
+    title: "Copy URL",
+    keywords: ["copy", "url", "link", "clipboard"],
+    action: () => copyCurrentTab(tab => tab.url || "")
+  },
+  {
+    id: "copy-title-url",
+    title: "Copy title and URL",
+    keywords: ["copy", "link", "clipboard"],
+    action: () => copyCurrentTab(tab => [tab.title, tab.url].filter(Boolean).join("\n"))
+  },
+  {
+    id: "copy-markdown",
+    title: "Copy page details as Markdown",
+    keywords: ["copy", "markdown", "md", "link", "clipboard"],
+    action: () => copyCurrentTab(markdownLink)
+  },
+  {
     id: "open-settings",
     title: "Open settings",
     keywords: ["settings", "preferences", "options"],
@@ -632,6 +650,55 @@ function tabsToLeft(tabs, current) {
 
 function otherTabs(tabs, current) {
   return tabs.filter(t => t.id !== current.id);
+}
+
+// Methods for the current tab
+
+// The tab that was showing when the popup opened: the active tab of the current
+// window, unless `windowId` is given.
+async function getCurrentTab(windowId = browser.windows.WINDOW_ID_CURRENT) {
+  const [tab] = await browser.tabs.query({ windowId, active: true });
+  return tab;
+}
+
+// Copies `format(tab)` for the current tab to the clipboard, then shows whether it
+// worked for a moment before the popup closes. Commands run from a click or the Enter
+// key, which lets the popup write to the clipboard without the clipboardWrite permission.
+async function copyCurrentTab(format) {
+  const tab = await getCurrentTab();
+  if (!tab) return;
+
+  let message = "✓ Copied";
+  try {
+    await navigator.clipboard.writeText(format(tab));
+  } catch (e) {
+    console.error("Copy failed", e);
+    message = "Couldn't copy to the clipboard";
+  }
+
+  showStatus(message);
+  await new Promise(resolve => setTimeout(resolve, 800));
+}
+
+// A Markdown link to the tab on one line: "[Title](URL)". Line breaks in the title
+// become spaces, and backslashes and square brackets are escaped so a title such as
+// "[WIP] Fix bug" can't end the link text early. Parentheses and spaces in the URL are
+// percent-encoded so they can't end the link early either. A tab without a title uses
+// its URL as the link text.
+function markdownLink(tab) {
+  const url = tab.url || "";
+  const text = (tab.title || url).replace(/\s+/g, " ").trim().replace(/[\\[\]]/g, "\\$&");
+  const href = url.replace(/\(/g, "%28").replace(/\)/g, "%29").replace(/ /g, "%20");
+  return `[${text}](${href})`;
+}
+
+// Replaces the results with a single message row that can't be selected
+function showStatus(message) {
+  currentResults = [];
+  const li = document.createElement("li");
+  li.className = "status";
+  li.textContent = message;
+  resultsList.replaceChildren(li);
 }
 
 // -----------
