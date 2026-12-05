@@ -139,6 +139,22 @@ async function getFirstRowMarks(driver) {
   });
 }
 
+// Returns the marked text in the title and URL spans of the row with the given title
+async function getRowMarks(driver, title) {
+  return driver.executeScript((wanted) => {
+    const li = Array.from(document.querySelectorAll('#results li')).find(item => {
+      const span = item.querySelector('div > span');
+      return span && span.textContent === wanted;
+    });
+    if (!li) return null;
+    const marks = (el) => el ? Array.from(el.querySelectorAll('mark')).map(m => m.textContent) : [];
+    return {
+      titleMarks: marks(li.querySelector('div > span')),
+      urlMarks: marks(li.querySelector('.url'))
+    };
+  }, title);
+}
+
 // Returns the tab IDs of the popup's window, in order. Only works on an extension page.
 async function getTabOrder(driver) {
   return driver.executeScript(async () =>
@@ -162,6 +178,12 @@ async function createTestTabs(bridge) {
   const tab = await bridge.createTab('http://127.0.0.1:8080/wombat-path?zqxjvw=1#kpfmtq');
   await bridge.waitForTabLoad(tab.id);
   await bridge.executeInTab(tab.id, 'document.title = "Path Test"');
+
+  // For the fuzzy highlighting tests: searching "gsluthra" here makes Fuse mark stray
+  // pieces such as "lau" and "lls", which must not be highlighted
+  const skills = await bridge.createTab('http://127.0.0.1:8080/claude-skills');
+  await bridge.waitForTabLoad(skills.id);
+  await bridge.executeInTab(skills.id, 'document.title = "gsluthra/claude-skills-shared: My Claude Skills"');
 }
 
 async function main() {
@@ -774,15 +796,41 @@ async function main() {
       await setSearchQuery(driver, 'pathh wombat');
       const row = await getFirstRowMarks(driver);
 
+      // "pathh" is a typo, so it marks the longest range Fuse found in each field;
+      // "wombat" appears as typed, so it marks that text in the URL
       if (row && row.title === 'Path Test' &&
-          row.titleMarks.join('').toLowerCase().includes('path') &&
-          row.urlMarks.join('').includes('wombat'))
+          JSON.stringify(row.titleMarks) === '["Path"]' &&
+          JSON.stringify(row.urlMarks) === '["wombat","path"]')
         results.pass('Fuzzy mode highlights every word');
       else
         results.fail('Fuzzy mode highlights every word', JSON.stringify(row));
 
     } catch (e) {
       results.error('Fuzzy mode highlights every word', e);
+    }
+
+    // Highlights show why each word matched, without the stray pieces Fuse marks
+    const SKILLS = 'gsluthra/claude-skills-shared: My Claude Skills';
+    for (const [query, expected, name] of [
+      ['gsluthra', { titleMarks: ['gsluthra'], urlMarks: [] },
+        'Fuzzy mode highlights only the exact text of a correctly typed word'],
+      ['skills', { titleMarks: ['skills'], urlMarks: ['skills'] },
+        'Fuzzy mode highlights only the first occurrence of a word'],
+      ['gsluhtra', { titleMarks: ['gsluthra'], urlMarks: [] },
+        'Fuzzy mode highlights only the longest match of a word with a typo'],
+      ['skills gsluthra', { titleMarks: ['gsluthra', 'skills'], urlMarks: ['skills'] },
+        'Fuzzy mode highlights each word of a multi-word search']
+    ]) {
+      try {
+        await setSearchQuery(driver, query);
+        const row = await getRowMarks(driver, SKILLS);
+
+        if (row && JSON.stringify(row) === JSON.stringify(expected)) results.pass(name);
+        else results.fail(name, JSON.stringify(row));
+
+      } catch (e) {
+        results.error(name, e);
+      }
     }
 
     // A query of only spaces lists every tab, like an empty query

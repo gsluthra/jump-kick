@@ -78,7 +78,7 @@ The popup follows your Firefox theme, so it switches to dark colours when Firefo
 
 ### Match highlighting
 
-With highlighting turned on in the settings, the letters that match your search are marked in each tab's title and URL.
+With highlighting turned on in the settings, the text that matches each word of your search is marked in each tab's title and URL. When a word only matches with a typo, the closest matching part is marked instead.
 
 ![Search results with matched letters highlighted](screenshots/4_light_theme_with_Highlights_on.jpg)
 
