@@ -14,6 +14,7 @@ const {
   sleep, TestResults
 } = require('selenium-webext-bridge');
 
+const { By, Key } = require('selenium-webdriver');
 const firefox = require('selenium-webdriver/firefox');
 const { getBinaryPaths } = require('selenium-webdriver/common/driverFinder');
 
@@ -377,6 +378,9 @@ async function main() {
       'Close tabs to the right',
       'Close tabs to the left',
       'Close other tabs',
+      'Copy URL',
+      'Copy title and URL',
+      'Copy page details as Markdown',
       'Open settings'
     ];
 
@@ -405,7 +409,10 @@ async function main() {
       ['>right', ['Close tabs to the right']],
       ['>left', ['Close tabs to the left']],
       ['>other', ['Close other tabs']],
-      ['> title', ['Sort tabs by title']],
+      ['> title', ['Sort tabs by title', 'Copy title and URL']],
+      ['>copy', ['Copy URL', 'Copy title and URL', 'Copy page details as Markdown']],
+      ['>md', ['Copy page details as Markdown']],
+      ['>clipboard', ['Copy URL', 'Copy title and URL', 'Copy page details as Markdown']],
       ['>settings', ['Open settings']],
       ['>pref', ['Open settings']],
       ['>options', ['Open settings']]
@@ -1278,6 +1285,119 @@ async function main() {
       } catch (e) {
         results.error(c.name, e);
       }
+    }
+
+    console.log('----- Copying -----');
+
+    // Runs a copy command with real key presses, so the popup gets the user activation it
+    // needs to write to the clipboard, then pastes into a text box to read the clipboard.
+    // Returns the status row text, whether the popup closed, the pasted text, and the
+    // current tab's title and URL.
+    async function runCopyCommand(query) {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      await refocusPopupTab();
+      await driver.executeScript(() => { window.__closed = false; window.close = () => { window.__closed = true; }; });
+
+      const search = await driver.findElement(By.id('search'));
+      await search.sendKeys(query);
+      await sleep(300);
+      await search.sendKeys(Key.ENTER);
+      await sleep(300);
+
+      const status = await driver.executeScript(() => {
+        const items = document.querySelectorAll('#results li');
+        return items.length === 1 && items[0].classList.contains('status') ? items[0].textContent : null;
+      });
+      const closedEarly = await driver.executeScript(() => window.__closed);
+      await sleep(1000);
+      const closed = await driver.executeScript(() => window.__closed);
+
+      await driver.executeScript(() => {
+        const box = document.createElement('textarea');
+        box.id = 'pasteBox';
+        document.body.appendChild(box);
+        box.focus();
+      });
+      await driver.findElement(By.id('pasteBox')).sendKeys(Key.chord(IS_MAC ? Key.COMMAND : Key.CONTROL, 'v'));
+      await sleep(300);
+
+      const info = await driver.executeScript(async () => {
+        const self = await browser.tabs.getCurrent();
+        return { pasted: document.getElementById('pasteBox').value, title: self.title, url: self.url };
+      });
+      return { status, closedEarly, closed, ...info };
+    }
+
+    for (const [query, expected] of [
+      ['>copy url', (r) => r.url],
+      ['>copy title', (r) => `${r.title}\n${r.url}`],
+      ['>md', (r) => `[${r.title}](${r.url})`]
+    ]) {
+      const name = `"${query}" + Enter copies the current tab and shows "Copied"`;
+      try {
+        const r = await runCopyCommand(query);
+
+        if (r.status === '✓ Copied' && !r.closedEarly && r.closed && r.url && r.pasted === expected(r))
+          results.pass(name);
+        else
+          results.fail(name, JSON.stringify(r));
+
+      } catch (e) {
+        results.error(name, e);
+      }
+    }
+
+    // The Markdown link escapes the characters that would break it
+    try {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      const links = await driver.executeScript(() => [
+        markdownLink({ title: '[WIP] Fix\nthe  bug', url: 'https://example.com/a' }),
+        markdownLink({ title: 'Python', url: 'https://en.wikipedia.org/wiki/Python_(programming_language)' }),
+        markdownLink({ title: 'C:\\temp', url: 'https://example.com/a b' }),
+        markdownLink({ title: '', url: 'https://example.com/untitled' })
+      ]);
+      const expected = [
+        '[\\[WIP\\] Fix the bug](https://example.com/a)',
+        '[Python](https://en.wikipedia.org/wiki/Python_%28programming_language%29)',
+        '[C:\\\\temp](https://example.com/a%20b)',
+        '[https://example.com/untitled](https://example.com/untitled)'
+      ];
+
+      if (JSON.stringify(links) === JSON.stringify(expected))
+        results.pass('Markdown link escapes brackets, parentheses and line breaks');
+      else
+        results.fail('Markdown link escapes brackets, parentheses and line breaks', JSON.stringify(links));
+
+    } catch (e) {
+      results.error('Markdown link escapes brackets, parentheses and line breaks', e);
+    }
+
+    // If the clipboard write fails, the popup says so instead of "Copied"
+    try {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      await driver.executeScript(() => {
+        window.close = () => {};
+        navigator.clipboard.writeText = () => Promise.reject(new Error('denied'));
+      });
+      await setSearchQuery(driver, '>copy url');
+      await pressKey(driver, 'Enter');
+      await sleep(300);
+
+      const status = await driver.executeScript(() => {
+        const li = document.querySelector('#results li.status');
+        return li ? li.textContent : null;
+      });
+
+      if (status === "Couldn't copy to the clipboard")
+        results.pass('A failed copy shows "Couldn\'t copy to the clipboard"');
+      else
+        results.fail('A failed copy shows "Couldn\'t copy to the clipboard"', status);
+
+    } catch (e) {
+      results.error('A failed copy shows "Couldn\'t copy to the clipboard"', e);
     }
 
     console.log('----- Closing Tabs -----');

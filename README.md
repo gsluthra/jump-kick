@@ -23,7 +23,7 @@ Hit a shortcut, type a few letters, and *kick* straight to the tab you want.
   Navigate results with arrow keys and press **Enter** to switch.
 
 - ↕️ **Commands (type `>`)**  
-  Type `>` to list commands: sort the current window's tabs by **URL**, **domain**, **title**, or **last accessed**, close groups of tabs, or open the settings page. Type more after `>` to filter, for example `>dom`, `>close` or `>settings`.
+  Type `>` to list commands: sort the current window's tabs by **URL**, **domain**, **title**, or **last accessed**, close groups of tabs, copy the current tab's URL, or open the settings page. Type more after `>` to filter, for example `>dom`, `>close` or `>copy`.
 
 - 🌓 **Auto Light/Dark Mode**  
   Matches your Firefox theme automatically.
@@ -92,6 +92,10 @@ Type `>` to see the commands. Keep typing to filter the list. The commands are g
   - **Close tabs from this domain** closes every tab on the current tab's domain, including the current tab.
   - **Close tabs to the right** and **Close tabs to the left** close the tabs on that side of the current tab.
   - **Close other tabs** closes every tab except the current tab.
+- **Copy** the current tab's details to the clipboard:
+  - **Copy URL** copies the URL.
+  - **Copy title and URL** copies the title on one line and the URL on the next.
+  - **Copy page details as Markdown** copies a Markdown link on one line, such as `[Page title](https://example.com/page)`.
 - **Open settings** opens the settings page.
 
 The close commands never close pinned tabs, and sorting keeps pinned tabs in front of the others.
