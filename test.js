@@ -372,6 +372,11 @@ async function main() {
       'Sort tabs by domain',
       'Sort tabs by title',
       'Sort tabs by last accessed',
+      'Close duplicate tabs',
+      'Close tabs from this domain',
+      'Close tabs to the right',
+      'Close tabs to the left',
+      'Close other tabs',
       'Open settings'
     ];
 
@@ -381,23 +386,31 @@ async function main() {
       const rows = await getCommandRows();
 
       if (JSON.stringify(rows.titles) === JSON.stringify(ALL_COMMANDS) && rows.otherRows === 0)
-        results.pass('Typing ">" shows only the 5 commands');
+        results.pass('Typing ">" shows all the commands, in order');
       else
-        results.fail('Typing ">" shows only the 5 commands', JSON.stringify(rows));
+        results.fail('Typing ">" shows all the commands, in order', JSON.stringify(rows));
 
     } catch (e) {
-      results.error('Typing ">" shows only the 5 commands', e);
+      results.error('Typing ">" shows all the commands, in order', e);
     }
 
     // Text after ">" filters the commands
     for (const [query, expected] of [
-      ['>dom', ['Sort tabs by domain']],
+      ['>dom', ['Sort tabs by domain', 'Close tabs from this domain']],
+      ['>close', [
+        'Close duplicate tabs', 'Close tabs from this domain', 'Close tabs to the right',
+        'Close tabs to the left', 'Close other tabs'
+      ]],
+      ['>dup', ['Close duplicate tabs']],
+      ['>right', ['Close tabs to the right']],
+      ['>left', ['Close tabs to the left']],
+      ['>other', ['Close other tabs']],
       ['> title', ['Sort tabs by title']],
       ['>settings', ['Open settings']],
       ['>pref', ['Open settings']],
       ['>options', ['Open settings']]
     ]) {
-      const name = `"${query}" filters to ${expected[0]}`;
+      const name = `"${query}" filters to ${expected.join(', ')}`;
       try {
         await setSearchQuery(driver, query);
         const rows = await getCommandRows();
@@ -1265,6 +1278,177 @@ async function main() {
       } catch (e) {
         results.error(c.name, e);
       }
+    }
+
+    console.log('----- Closing Tabs -----');
+
+    // Opens a new window with the given tabs, pins some of them, activates the tabs in
+    // `activate` one after another (the last one is the current tab), then runs
+    // closeTabs() from popup.js with the named selector on that window. Returns a label
+    // for each remaining tab ("path#hash", with "*" for pinned tabs), and whether the
+    // popup's own window was left alone.
+    async function closeInNewWindow(specs, selectorName, activate) {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      return driver.executeScript(async (specs, selectorName, activate) => {
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const mainBefore = (await browser.tabs.query({ currentWindow: true })).map(t => t.id);
+
+        const win = await browser.windows.create({ url: specs.map(s => s.url) });
+        for (let i = 0; i < 50; i++) {
+          const tabs = await browser.tabs.query({ windowId: win.id });
+          if (tabs.length === specs.length && tabs.every(t => t.status === 'complete')) break;
+          await wait(200);
+        }
+
+        const created = await browser.tabs.query({ windowId: win.id });
+        for (let i = 0; i < specs.length; i++) {
+          if (specs[i].pinned) await browser.tabs.update(created[i].id, { pinned: true });
+        }
+        // Spaced out so each activation gets a later lastAccessed time
+        for (const i of activate) {
+          await wait(100);
+          await browser.tabs.update(created[i].id, { active: true });
+        }
+        await wait(100);
+
+        await closeTabs(window[selectorName], win.id);
+        await wait(300);
+
+        const label = (t) => {
+          const u = new URL(t.url);
+          return `${u.protocol === 'about:' ? t.url : u.pathname.slice(1) + u.hash}${t.pinned ? '*' : ''}`;
+        };
+        const after = (await browser.tabs.query({ windowId: win.id })).map(label);
+        const mainAfter = (await browser.tabs.query({ currentWindow: true })).map(t => t.id);
+        await browser.windows.remove(win.id);
+
+        return { after, mainUnchanged: JSON.stringify(mainBefore) === JSON.stringify(mainAfter) };
+      }, specs, selectorName, activate);
+    }
+
+    const local = (name, pinned = false) => ({ url: `http://localhost:8080/${name}`, pinned });
+
+    const closeCases = [
+      {
+        name: 'Close duplicate tabs keeps the current tab and ignores the part after "#"',
+        specs: [page('dup', true), page('dup'), page('other'), page('dup#two'), page('dup')],
+        selector: 'duplicateTabs',
+        activate: [3],
+        expected: 'dup*,other,dup#two'
+      },
+      {
+        name: 'Close duplicate tabs keeps the most recently used copy when the current tab has none',
+        specs: [page('dup'), page('dup#b'), page('dup'), page('other')],
+        selector: 'duplicateTabs',
+        activate: [1, 3],
+        expected: 'dup#b,other'
+      },
+      {
+        name: 'Close duplicate tabs does nothing when there are no duplicates',
+        specs: [page('alpha'), page('bravo'), page('charlie')],
+        selector: 'duplicateTabs',
+        activate: [1],
+        expected: 'alpha,bravo,charlie'
+      },
+      {
+        name: 'Close tabs from this domain closes unpinned tabs on the current domain only',
+        specs: [local('p1', true), local('p2'), page('q1'), local('p3'), page('q2')],
+        selector: 'sameDomainTabs',
+        activate: [3],
+        expected: 'p1*,q1,q2'
+      },
+      {
+        name: 'Close tabs from this domain does nothing from a page without a domain',
+        specs: [{ url: 'about:blank' }, { url: 'about:blank' }, page('q1')],
+        selector: 'sameDomainTabs',
+        activate: [0],
+        expected: 'about:blank,about:blank,q1'
+      },
+      {
+        name: 'Close tabs to the right closes only the tabs right of the current tab',
+        specs: [page('a', true), page('b'), page('c'), page('d'), page('e')],
+        selector: 'tabsToRight',
+        activate: [2],
+        expected: 'a*,b,c'
+      },
+      {
+        name: 'Close tabs to the right leaves pinned tabs open when the current tab is pinned',
+        specs: [page('a', true), page('b', true), page('c'), page('d')],
+        selector: 'tabsToRight',
+        activate: [0],
+        expected: 'a*,b*'
+      },
+      {
+        name: 'Close tabs to the left closes only unpinned tabs left of the current tab',
+        specs: [page('a', true), page('b', true), page('c'), page('d'), page('e')],
+        selector: 'tabsToLeft',
+        activate: [3],
+        expected: 'a*,b*,d,e'
+      },
+      {
+        name: 'Close other tabs leaves only the current tab and pinned tabs',
+        specs: [page('a', true), page('b'), page('c'), page('d')],
+        selector: 'otherTabs',
+        activate: [2],
+        expected: 'a*,c'
+      }
+    ];
+
+    for (const c of closeCases) {
+      try {
+        const result = await closeInNewWindow(c.specs, c.selector, c.activate);
+
+        if (result.after.join(',') === c.expected && result.mainUnchanged) results.pass(c.name);
+        else results.fail(c.name, JSON.stringify(result));
+
+      } catch (e) {
+        results.error(c.name, e);
+      }
+    }
+
+    // Goes through the real ">dup" command in the popup's own window. Earlier tests can
+    // leave other duplicates open (such as a second popup tab), so the test checks that
+    // one of the two tabs added here closed, that every closed tab still has a copy
+    // open, and that the current tab stayed open.
+    try {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      await driver.executeScript(async () => {
+        for (const hash of ['#first', '#second']) {
+          await browser.tabs.create({ url: `http://127.0.0.1:8080/e2e-dup${hash}`, active: false });
+        }
+      });
+      await sleep(1000);
+      await refocusPopupTab();
+
+      const getTabs = () => driver.executeScript(async () =>
+        (await browser.tabs.query({ currentWindow: true })).map(t => ({ id: t.id, url: t.url })));
+      const before = await getTabs();
+      const selfId = await driver.executeScript(async () => (await browser.tabs.getCurrent()).id);
+
+      await driver.executeScript(() => { window.close = () => {}; });
+      await setSearchQuery(driver, '>dup');
+      await pressKey(driver, 'Enter');
+      await sleep(1000);
+
+      const after = await getTabs();
+      const afterIds = new Set(after.map(t => t.id));
+      const withoutHash = (url) => url.split('#')[0];
+      const remainingUrls = new Set(after.map(t => withoutHash(t.url)));
+      const closed = before.filter(t => !afterIds.has(t.id));
+      const dupesLeft = after.filter(t => t.url.includes('/e2e-dup')).length;
+      const e2eClosed = closed.filter(t => t.url.includes('/e2e-dup')).length;
+
+      if (e2eClosed === 1 && dupesLeft === 1 && afterIds.has(selfId) &&
+          closed.every(t => remainingUrls.has(withoutHash(t.url))))
+        results.pass('">dup" + Enter closes the duplicate tab and leaves the other tabs open');
+      else
+        results.fail('">dup" + Enter closes the duplicate tab and leaves the other tabs open',
+          JSON.stringify({ closed, dupesLeft, selfOpen: afterIds.has(selfId) }));
+
+    } catch (e) {
+      results.error('">dup" + Enter closes the duplicate tab and leaves the other tabs open', e);
     }
 
     // Runs last because it pins and reorders tabs in the popup's own window.

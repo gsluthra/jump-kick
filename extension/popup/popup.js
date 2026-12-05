@@ -61,6 +61,36 @@ const COMMANDS = [
     action: () => sortWindow(byLastAccessed)
   },
   {
+    id: "close-duplicates",
+    title: "Close duplicate tabs",
+    keywords: ["close", "duplicate", "dupes"],
+    action: () => closeTabs(duplicateTabs)
+  },
+  {
+    id: "close-domain",
+    title: "Close tabs from this domain",
+    keywords: ["close", "domain", "site"],
+    action: () => closeTabs(sameDomainTabs)
+  },
+  {
+    id: "close-right",
+    title: "Close tabs to the right",
+    keywords: ["close", "right"],
+    action: () => closeTabs(tabsToRight)
+  },
+  {
+    id: "close-left",
+    title: "Close tabs to the left",
+    keywords: ["close", "left"],
+    action: () => closeTabs(tabsToLeft)
+  },
+  {
+    id: "close-others",
+    title: "Close other tabs",
+    keywords: ["close", "other", "all"],
+    action: () => closeTabs(otherTabs)
+  },
+  {
     id: "open-settings",
     title: "Open settings",
     keywords: ["settings", "preferences", "options"],
@@ -544,6 +574,64 @@ async function sortWindow(compare, windowId = browser.windows.WINDOW_ID_CURRENT)
   if (unpinned.length) {
     await browser.tabs.move(unpinned.map(t => t.id), { index: pinned.length });
   }
+}
+
+// Methods to close tabs
+
+// Closes the tabs that `select` picks from a window (the current window unless
+// `windowId` is given). Pinned tabs are never closed: `select` only sees the unpinned
+// tabs, plus the window's active tab, which is the tab that was current when the popup
+// opened. The active tab may itself be pinned.
+async function closeTabs(select, windowId = browser.windows.WINDOW_ID_CURRENT) {
+  const tabs = await browser.tabs.query({ windowId });
+  const current = tabs.find(t => t.active);
+  if (!current) return;
+
+  const ids = select(tabs.filter(t => !t.pinned), current).map(t => t.id);
+  if (ids.length) await browser.tabs.remove(ids);
+}
+
+// Selectors for the close commands. Each gets the window's unpinned tabs and the
+// current tab, and returns the tabs to close.
+
+// Tabs whose URL matches another tab's, ignoring the part after "#". From each group
+// the current tab is kept if it is in the group, and otherwise the most recently used.
+function duplicateTabs(tabs, current) {
+  const groups = new Map();
+  for (const tab of tabs) {
+    const key = (tab.url || "").split("#")[0];
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(tab);
+  }
+
+  const toClose = [];
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const keep = group.find(t => t.id === current.id) ||
+      group.reduce((a, b) => (b.lastAccessed > a.lastAccessed ? b : a));
+    toClose.push(...group.filter(t => t !== keep));
+  }
+  return toClose;
+}
+
+// Tabs on the current tab's domain, including the current tab. Pages without a
+// domain, such as about: pages, close nothing, so one of them can't close all the others.
+function sameDomainTabs(tabs, current) {
+  const domain = getDomain(current.url);
+  if (!domain) return [];
+  return tabs.filter(t => getDomain(t.url) === domain);
+}
+
+function tabsToRight(tabs, current) {
+  return tabs.filter(t => t.index > current.index);
+}
+
+function tabsToLeft(tabs, current) {
+  return tabs.filter(t => t.index < current.index);
+}
+
+function otherTabs(tabs, current) {
+  return tabs.filter(t => t.id !== current.id);
 }
 
 // -----------
