@@ -378,6 +378,8 @@ async function main() {
       'Close tabs to the right',
       'Close tabs to the left',
       'Close other tabs',
+      'Pop out current tab into a new window',
+      'View current tab in full screen',
       'Copy URL',
       'Copy title and URL',
       'Copy page details as Markdown',
@@ -412,6 +414,9 @@ async function main() {
       ['> title', ['Sort tabs by title', 'Copy title and URL']],
       ['>copy', ['Copy URL', 'Copy title and URL', 'Copy page details as Markdown']],
       ['>md', ['Copy page details as Markdown']],
+      ['>pop', ['Pop out current tab into a new window']],
+      ['>window', ['Pop out current tab into a new window']],
+      ['>full', ['View current tab in full screen']],
       ['>clipboard', ['Copy URL', 'Copy title and URL', 'Copy page details as Markdown']],
       ['>settings', ['Open settings']],
       ['>pref', ['Open settings']],
@@ -1398,6 +1403,139 @@ async function main() {
 
     } catch (e) {
       results.error('A failed copy shows "Couldn\'t copy to the clipboard"', e);
+    }
+
+    console.log('----- Pop Out and Full Screen -----');
+
+    // Opens a new window with the given tabs, pins some, activates the tab at `active`,
+    // then runs popOutCurrentTab() from popup.js on it. Returns the titles left in that
+    // window, the windows that were created, and their tabs.
+    async function popOutInNewWindow(specs, active) {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      return driver.executeScript(async (specs, active) => {
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const win = await browser.windows.create({ url: specs.map(s => s.url) });
+        for (let i = 0; i < 50; i++) {
+          const tabs = await browser.tabs.query({ windowId: win.id });
+          if (tabs.length === specs.length && tabs.every(t => t.status === 'complete')) break;
+          await wait(200);
+        }
+        const created = await browser.tabs.query({ windowId: win.id });
+        for (let i = 0; i < specs.length; i++) {
+          if (specs[i].pinned) await browser.tabs.update(created[i].id, { pinned: true });
+        }
+        await browser.tabs.update(created[active].id, { active: true });
+        await wait(100);
+
+        const windowsBefore = (await browser.windows.getAll()).map(w => w.id);
+        await popOutCurrentTab(win.id);
+        await wait(500);
+
+        const newWindows = (await browser.windows.getAll({ populate: true }))
+          .filter(w => !windowsBefore.includes(w.id))
+          .map(w => ({ id: w.id, focused: w.focused, tabs: w.tabs.map(t => ({ title: t.title, active: t.active })) }));
+        const left = (await browser.tabs.query({ windowId: win.id })).map(t => t.title);
+
+        for (const w of newWindows) await browser.windows.remove(w.id);
+        await browser.windows.remove(win.id);
+        return { left, newWindows };
+      }, specs, active);
+    }
+
+    try {
+      const r = await popOutInNewWindow([page('a'), page('b'), page('c')], 1);
+      const w = r.newWindows[0];
+
+      if (r.left.join(',') === 'a,c' && r.newWindows.length === 1 && w.focused &&
+          w.tabs.length === 1 && w.tabs[0].title === 'b' && w.tabs[0].active)
+        results.pass('Pop out moves only the current tab into a new, focused window');
+      else
+        results.fail('Pop out moves only the current tab into a new, focused window', JSON.stringify(r));
+
+    } catch (e) {
+      results.error('Pop out moves only the current tab into a new, focused window', e);
+    }
+
+    for (const [name, specs, active, left] of [
+      ['Pop out does nothing when the current tab is pinned', [page('a', true), page('b')], 0, 'a,b'],
+      ['Pop out does nothing when the current tab is the only tab', [page('a')], 0, 'a']
+    ]) {
+      try {
+        const r = await popOutInNewWindow(specs, active);
+
+        if (r.left.join(',') === left && r.newWindows.length === 0) results.pass(name);
+        else results.fail(name, JSON.stringify(r));
+
+      } catch (e) {
+        results.error(name, e);
+      }
+    }
+
+    // Goes through the real command in the popup's own window: ">full" + Enter enters
+    // full screen, the reopened popup offers "Exit full screen", and running that puts
+    // the window back in the state it had before.
+    try {
+      const windowState = () => driver.executeScript(async () => (await browser.windows.getCurrent()).state);
+      const runFull = async () => {
+        await driver.get(popupUrl);
+        await sleep(1500);
+        await refocusPopupTab();
+        await driver.executeScript(() => { window.close = () => {}; });
+        await setSearchQuery(driver, '>full');
+        const rows = await getCommandRows();
+        await pressKey(driver, 'Enter');
+        await sleep(1500);
+        return rows.titles;
+      };
+
+      await driver.get(popupUrl);
+      await sleep(1000);
+      const before = await windowState();
+      const firstTitles = await runFull();
+      const during = await windowState();
+      const secondTitles = await runFull();
+      const after = await windowState();
+
+      if (before !== 'fullscreen' && during === 'fullscreen' && after === before &&
+          firstTitles.join() === 'View current tab in full screen' &&
+          secondTitles.join() === 'Exit full screen')
+        results.pass('">full" enters full screen, and "Exit full screen" restores the window');
+      else
+        results.fail('">full" enters full screen, and "Exit full screen" restores the window',
+          JSON.stringify({ before, during, after, firstTitles, secondTitles }));
+
+    } catch (e) {
+      results.error('">full" enters full screen, and "Exit full screen" restores the window', e);
+    }
+
+    // A maximized window goes back to maximized, not to "normal"
+    try {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      const states = await driver.executeScript(async () => {
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const win = await browser.windows.create({ url: 'http://127.0.0.1:8080/fs', state: 'maximized' });
+        await wait(1000);
+        const state = async () => (await browser.windows.get(win.id)).state;
+        const before = await state();
+        await toggleFullscreen(win.id);
+        await wait(1000);
+        const during = await state();
+        await toggleFullscreen(win.id);
+        await wait(1000);
+        const after = await state();
+        await browser.windows.remove(win.id);
+        return { before, during, after };
+      });
+
+      if (states.before === 'maximized' && states.during === 'fullscreen' && states.after === 'maximized')
+        results.pass('Leaving full screen puts a maximized window back to maximized');
+      else
+        results.fail('Leaving full screen puts a maximized window back to maximized', JSON.stringify(states));
+
+    } catch (e) {
+      results.error('Leaving full screen puts a maximized window back to maximized', e);
     }
 
     console.log('----- Closing Tabs -----');

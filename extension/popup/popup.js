@@ -34,6 +34,7 @@ let highlightEnabled = false;
 let searchMode = "fuzzy"; // "fuzzy" or "exact"
 let selectedIndex = 0;
 let currentResults = [];
+let isFullscreen = false; // whether the popup's window was in full screen when it opened
 
 const COMMANDS = [
   {
@@ -91,6 +92,18 @@ const COMMANDS = [
     action: () => closeTabs(otherTabs)
   },
   {
+    id: "pop-out",
+    title: "Pop out current tab into a new window",
+    keywords: ["pop", "out", "window", "move"],
+    action: () => popOutCurrentTab()
+  },
+  {
+    id: "fullscreen",
+    title: () => (isFullscreen ? "Exit full screen" : "View current tab in full screen"),
+    keywords: ["full", "screen", "fullscreen", "f11"],
+    action: () => toggleFullscreen()
+  },
+  {
     id: "copy-url",
     title: "Copy URL",
     keywords: ["copy", "url", "link", "clipboard"],
@@ -129,13 +142,18 @@ function isCommandQuery(query) {
   return query.trimStart().startsWith(COMMAND_PREFIX);
 }
 
+// A command's title can be a function when it depends on the browser's state
+function commandTitle(cmd) {
+  return typeof cmd.title === "function" ? cmd.title() : cmd.title;
+}
+
 // Returns the commands matching the text after the prefix. An empty filter matches all.
 function getCommandResults(query) {
   const filter = query.trimStart().slice(COMMAND_PREFIX.length).trim().toLowerCase();
   if (!filter) return COMMANDS;
 
   return COMMANDS.filter(cmd =>
-    cmd.title.toLowerCase().includes(filter) ||
+    commandTitle(cmd).toLowerCase().includes(filter) ||
     cmd.keywords.some(k => k.includes(filter))
   );
 }
@@ -198,6 +216,7 @@ async function loadTabs() {
   searchMode = stored.searchMode === "exact" ? "exact" : "fuzzy";
 
   allTabs = await browser.tabs.query({});
+  isFullscreen = (await browser.windows.getCurrent()).state === "fullscreen";
 
   // Sort by most recently used
   allTabs.sort((a, b) => b.lastAccessed - a.lastAccessed);
@@ -527,7 +546,7 @@ function searchTabs(query) {
   if (isCommandQuery(query)) {
     const commandResults = getCommandResults(query).map(cmd => ({
       type: "command",
-      title: cmd.title,
+      title: commandTitle(cmd),
       action: cmd.action
     }));
     return commandResults.length > 0 ? commandResults : [{ type: "noCommands" }];
@@ -678,6 +697,36 @@ async function copyCurrentTab(format) {
 
   showStatus(message);
   await new Promise(resolve => setTimeout(resolve, 800));
+}
+
+// Moves the current tab into a new window of its own. Does nothing when the tab is
+// pinned (pinned tabs stay where they are, as with the move commands) or is the only tab
+// in its window.
+async function popOutCurrentTab(windowId = browser.windows.WINDOW_ID_CURRENT) {
+  const tabs = await browser.tabs.query({ windowId });
+  const current = tabs.find(t => t.active);
+  if (!current || current.pinned || tabs.length < 2) return;
+
+  await browser.windows.create({ tabId: current.id });
+}
+
+// Puts a window into full screen, the same as pressing F11, or takes it out again.
+// The window's state before full screen (such as "maximized") is kept in session
+// storage, so leaving full screen can put it back.
+async function toggleFullscreen(windowId = browser.windows.WINDOW_ID_CURRENT) {
+  const win = windowId === browser.windows.WINDOW_ID_CURRENT
+    ? await browser.windows.getCurrent()
+    : await browser.windows.get(windowId);
+  const key = `stateBeforeFullscreen-${win.id}`;
+
+  if (win.state === "fullscreen") {
+    const stored = await browser.storage.session.get(key);
+    await browser.storage.session.remove(key);
+    await browser.windows.update(win.id, { state: stored[key] || "normal" });
+  } else {
+    await browser.storage.session.set({ [key]: win.state });
+    await browser.windows.update(win.id, { state: "fullscreen" });
+  }
 }
 
 // A Markdown link to the tab on one line: "[Title](URL)". Line breaks in the title
