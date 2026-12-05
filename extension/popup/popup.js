@@ -244,11 +244,54 @@ function fuzzySearch(query) {
     });
   }
 
+  // Fuse ranks the results, but its match ranges are replaced with ones that show
+  // why each word matched (see wordHighlights)
+  const fuseMatches = new Map();
+  if (longWords.length === 1) {
+    fuseMatches.set(longWords[0], new Map(results.map(r => [r.item, r.matches])));
+  }
+  const fuseMatchesFor = (word, entry) => {
+    if (!fuseMatches.has(word)) {
+      fuseMatches.set(word, new Map(fuse.search(word).map(r => [r.item, r.matches])));
+    }
+    return fuseMatches.get(word).get(entry) || [];
+  };
+  results = results.map(result => ({
+    item: result.item,
+    matches: longWords.flatMap(word => wordHighlights(word, result.item, fuseMatchesFor))
+  }));
+
   if (shortWords.length === 0) return results;
 
   return results
     .map(result => addWordStartMatches(result, shortWords))
     .filter(Boolean);
+}
+
+// The highlight for one search word in fuzzy mode. Fuse marks every run of two or more
+// characters near the match whose letters appear in the word, which highlights stray
+// pieces like "lau" and "lls" when searching "gsluthra". Instead:
+// - If the word appears as a case-insensitive substring of the title or URL path, its
+//   first occurrence in each is highlighted, the same as in exact mode.
+// - Otherwise the word matched with a typo, and only the longest range Fuse found for it
+//   in each field is highlighted ("elpht" marks "Eleph" in "Elephant").
+function wordHighlights(word, entry, fuseMatchesFor) {
+  const re = new RegExp(escapeRegExp(word), "iu");
+  const exact = [];
+  for (const key of ["title", "path"]) {
+    const m = re.exec(entry[key]);
+    if (m) exact.push({ key, indices: [[m.index, m.index + m[0].length - 1]] });
+  }
+  if (exact.length > 0) return exact;
+
+  return fuseMatchesFor(word, entry)
+    .filter(m => m.indices.length > 0)
+    .map(m => ({ key: m.key, indices: [longestRange(m.indices)] }));
+}
+
+function longestRange(ranges) {
+  return ranges.reduce((best, range) =>
+    range[1] - range[0] > best[1] - best[0] ? range : best);
 }
 
 // Returns `result` with a match added for each one-character word, or null if any of
