@@ -23,7 +23,7 @@ Hit a shortcut, type a few letters, and *kick* straight to the tab you want.
   Navigate results with arrow keys and press **Enter** to switch.
 
 - ↕️ **Commands (type `>`)**  
-  Type `>` to list commands: sort the current window's tabs by **URL**, **domain**, **title**, or **last accessed**, close groups of tabs, copy the current tab's URL, or open the settings page. Type more after `>` to filter, for example `>dom`, `>close` or `>copy`.
+  Type `>` to list commands: sort the current window's tabs by **URL**, **domain**, **title**, or **last accessed**, close groups of tabs, pop the current tab out into its own window, view it in full screen, copy its URL, or open the settings page. Type more after `>` to filter, for example `>dom`, `>close` or `>copy`.
 
 - 🌓 **Auto Light/Dark Mode**  
   Matches your Firefox theme automatically.
@@ -92,6 +92,8 @@ Type `>` to see the commands. Keep typing to filter the list. The commands are g
   - **Close tabs from this domain** closes every tab on the current tab's domain, including the current tab.
   - **Close tabs to the right** and **Close tabs to the left** close the tabs on that side of the current tab.
   - **Close other tabs** closes every tab except the current tab.
+- **Pop out current tab into a new window** moves the current tab into a window of its own. It does nothing for a pinned tab or for the only tab in a window.
+- **View current tab in full screen** puts the window into full screen, the same as pressing F11. While the window is in full screen, the command is called **Exit full screen** and puts the window back the way it was.
 - **Copy** the current tab's details to the clipboard:
   - **Copy URL** copies the URL.
   - **Copy title and URL** copies the title on one line and the URL on the next.
