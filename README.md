@@ -11,7 +11,7 @@ Hit a shortcut, type a few letters, and *kick* straight to the tab you want.
 ## ⚡ Features
 
 - 🔍 **Fuzzy Search Across All Tabs**  
-  Find tabs by partial words, small typos, or fragments of URLs. Each word you type is matched on its own, in any order, so `git jum` finds "GitHub - gsluthra/jump-kick". The part of a URL after `?` or `#` isn't searched, so tracking parameters and ids don't cause false matches.
+  Find tabs by partial words, small typos, or fragments of URLs. Each word you type is matched on its own, in any order, so `git jum` finds "GitHub - gsluthra/jump-kick". A single letter matches tabs that have a word starting with it, so `j` finds "jump-kick" but not "Ninja", and `git j` narrows the results for `git` as you type. The part of a URL after `?` or `#` isn't searched, so tracking parameters and ids don't cause false matches.
 
 - 🎚️ **Exact Search Mode**  
   With many tabs open, switch to Exact mode in Settings to show only tabs that contain what you typed. With several words, for example `github pulls`, a tab must contain all of them.

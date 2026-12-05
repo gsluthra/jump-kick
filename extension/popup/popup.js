@@ -224,13 +224,54 @@ function queryWords(query) {
 // Fuzzy mode. Each word is matched on its own, in the title or the URL path, and a tab
 // must match every word. Searching the whole query as one pattern would need the words
 // to sit close together, so "git jum" would miss "GitHub - gsluthra/jump-kick".
+//
+// Fuse ignores matches shorter than two characters (minMatchCharLength), so a
+// one-character word would never match and would hide every tab. Those words are
+// matched separately: the title or URL path must have a word starting with them.
 function fuzzySearch(query) {
   const words = queryWords(query);
-  if (words.length === 1) return fuse.search(words[0]);
+  const longWords = words.filter(word => word.length > 1);
+  const shortWords = words.filter(word => word.length === 1);
 
-  return fuse.search({
-    $and: words.map(word => ({ $or: [{ title: word }, { path: word }] }))
-  });
+  let results;
+  if (longWords.length === 0) {
+    results = searchEntries.map(entry => ({ item: entry, matches: [] }));
+  } else if (longWords.length === 1) {
+    results = fuse.search(longWords[0]);
+  } else {
+    results = fuse.search({
+      $and: longWords.map(word => ({ $or: [{ title: word }, { path: word }] }))
+    });
+  }
+
+  if (shortWords.length === 0) return results;
+
+  return results
+    .map(result => addWordStartMatches(result, shortWords))
+    .filter(Boolean);
+}
+
+// Returns `result` with a match added for each one-character word, or null if any of
+// them is not at the start of a word in the title or the URL path. A word starts at the
+// beginning of the text or after a character that is not a letter or digit, so "j"
+// matches "jump-kick" but not "Ninja".
+function addWordStartMatches(result, chars) {
+  const matches = [...(result.matches || [])];
+
+  for (const char of chars) {
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(char)}`, "iu");
+    let found = false;
+    for (const key of ["title", "path"]) {
+      const m = re.exec(result.item[key]);
+      if (m) {
+        matches.push({ key, indices: [[m.index, m.index + m[0].length - 1]] });
+        found = true;
+      }
+    }
+    if (!found) return null;
+  }
+
+  return { ...result, matches };
 }
 
 function escapeRegExp(text) {

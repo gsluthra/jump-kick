@@ -799,6 +799,69 @@ async function main() {
       results.error('A query of only spaces lists every tab', e);
     }
 
+    console.log('----- Fuzzy Search with One-Character Words -----');
+
+    // A single character matches tabs with a word starting with it, in most-recently-used
+    // order. "g" starts "Giraffe" but sits mid-word in "Jaguar", which must not match.
+    try {
+      await loadPopupWithSettings(driver, popupUrl, { searchMode: 'fuzzy', highlightEnabled: false });
+      const all = await getTabRowTitles(driver);
+      await setSearchQuery(driver, 'g');
+      const rows = await getTabRowTitles(driver);
+      const webSearch = await hasWebSearchRow(driver);
+      const mruOrder = all.filter(title => rows.includes(title));
+
+      if (rows.includes('Giraffe') && !rows.includes('Jaguar') && !webSearch &&
+          JSON.stringify(rows) === JSON.stringify(mruOrder))
+        results.pass('A single character matches word starts, in most-recently-used order');
+      else
+        results.fail('A single character matches word starts, in most-recently-used order',
+          JSON.stringify({ rows, webSearch, mruOrder }));
+
+    } catch (e) {
+      results.error('A single character matches word starts, in most-recently-used order', e);
+    }
+
+    // A one-character word after a longer one narrows the results instead of hiding them.
+    // "w" starts "wombat" in the URL path of "Path Test"; nothing there starts with "z".
+    try {
+      const rows = {};
+      const webSearch = {};
+      for (const query of ['path w', 'path z', 'q']) {
+        await setSearchQuery(driver, query);
+        rows[query] = await getTabRowTitles(driver);
+        webSearch[query] = await hasWebSearchRow(driver);
+      }
+
+      if (JSON.stringify(rows['path w']) === '["Path Test"]' && !webSearch['path w'] &&
+          rows['path z'].length === 0 && webSearch['path z'] &&
+          rows['q'].length === 0 && webSearch['q'])
+        results.pass('One-character words narrow the results, and no match offers web search');
+      else
+        results.fail('One-character words narrow the results, and no match offers web search',
+          JSON.stringify({ rows, webSearch }));
+
+    } catch (e) {
+      results.error('One-character words narrow the results, and no match offers web search', e);
+    }
+
+    // Highlighting marks the matched character at the start of the word
+    try {
+      await loadPopupWithSettings(driver, popupUrl, { searchMode: 'fuzzy', highlightEnabled: true });
+      await setSearchQuery(driver, 'path w');
+      const row = await getFirstRowMarks(driver);
+
+      if (row && row.title === 'Path Test' &&
+          row.titleMarks.join('').toLowerCase().includes('path') &&
+          row.urlMarks.includes('w'))
+        results.pass('Highlighting marks a one-character word at the start of the word');
+      else
+        results.fail('Highlighting marks a one-character word at the start of the word', JSON.stringify(row));
+
+    } catch (e) {
+      results.error('Highlighting marks a one-character word at the start of the word', e);
+    }
+
     // Back to the defaults for the tests that follow
     await loadPopupWithSettings(driver, popupUrl, { searchMode: 'fuzzy', highlightEnabled: false });
 
