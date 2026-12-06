@@ -35,6 +35,8 @@ let searchMode = "fuzzy"; // "fuzzy" or "exact"
 let selectedIndex = 0;
 let currentResults = [];
 let isFullscreen = false; // whether the popup's window was in full screen when it opened
+let currentTab = null; // the tab that was active when the popup opened
+let hnSearchEnabled = true; // the "Show Search this page on Hacker News command" setting
 
 const COMMANDS = [
   {
@@ -159,6 +161,15 @@ const COMMANDS = [
     action: () => copyCurrentTab(markdownLink)
   },
   {
+    id: "hn-search",
+    group: "discuss",
+    icon: "hackerNews",
+    title: "Search this page on Hacker News",
+    keywords: ["hn", "hacker", "news"],
+    visible: () => hnSearchVisible(currentTab, hnSearchEnabled),
+    action: () => openDiscussionSearch(currentTab)
+  },
+  {
     id: "open-settings",
     group: "settings",
     title: "Open settings",
@@ -176,6 +187,7 @@ const COMMAND_GROUPS = {
   move: { label: "Move", icon: "moveWindow" },
   window: { label: "Window", icon: "popOut" },
   copy: { label: "Copy", icon: "copy" },
+  discuss: { label: "Discuss", icon: "discuss" },
   settings: { label: "Settings", icon: "settings" }
 };
 
@@ -202,6 +214,14 @@ const COMMAND_ICONS = {
   copy: [
     ["rect", { width: "14", height: "14", x: "8", y: "8", rx: "2" }],
     ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" }]
+  ],
+  discuss: [
+    ["path", { d: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" }]
+  ],
+  // The Hacker News mark, a "Y" in a square, drawn as an outline like the other icons
+  hackerNews: [
+    ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }],
+    ["path", { d: "m8 7 4 5 4-5" }], ["path", { d: "M12 12v5" }]
   ],
   settings: [
     ["circle", { cx: "12", cy: "12", r: "3" }],
@@ -250,12 +270,19 @@ function commandTitle(cmd) {
   return typeof cmd.title === "function" ? cmd.title() : cmd.title;
 }
 
-// Returns the commands matching the text after the prefix. An empty filter matches all.
+// A command can have a `visible` function when it only makes sense for some pages.
+// Commands without one are always shown.
+function isCommandVisible(cmd) {
+  return typeof cmd.visible !== "function" || cmd.visible();
+}
+
+// Returns the visible commands matching the text after the prefix. An empty filter matches all.
 function getCommandResults(query) {
   const filter = query.trimStart().slice(COMMAND_PREFIX.length).trim().toLowerCase();
-  if (!filter) return COMMANDS;
+  const commands = COMMANDS.filter(isCommandVisible);
+  if (!filter) return commands;
 
-  return COMMANDS.filter(cmd =>
+  return commands.filter(cmd =>
     commandTitle(cmd).toLowerCase().includes(filter) ||
     cmd.keywords.some(k => k.includes(filter))
   );
@@ -314,9 +341,11 @@ themeQuery.addEventListener("change", applyTheme);
 
 
 async function loadTabs() {
-  const stored = await browser.storage.local.get(["highlightEnabled", "searchMode"]);
+  const stored = await browser.storage.local.get(["highlightEnabled", "searchMode", "hnSearchEnabled"]);
   highlightEnabled = stored.highlightEnabled === true;
   searchMode = stored.searchMode === "exact" ? "exact" : "fuzzy";
+  hnSearchEnabled = stored.hnSearchEnabled !== false; // on unless turned off
+  currentTab = (await getCurrentTab()) || null;
 
   allTabs = await browser.tabs.query({});
   isFullscreen = (await browser.windows.getCurrent()).state === "fullscreen";
@@ -867,6 +896,67 @@ async function toggleFullscreen(windowId = browser.windows.WINDOW_ID_CURRENT) {
     await browser.storage.session.set({ [key]: win.state });
     await browser.windows.update(win.id, { state: "fullscreen" });
   }
+}
+
+// Methods to search for discussions of the current page
+
+// Query parameters that never identify a page: tracking tags, and YouTube's time,
+// playlist and playlist position. Parameters starting with "utm_" are removed too.
+const UNIDENTIFYING_PARAMS = new Set([
+  "fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid", "igshid",
+  "_hsenc", "_hsmi", "ref", "source", "t", "list", "index"
+]);
+
+// Returns the Algolia Hacker News search for stories submitted with this URL, or null
+// for pages that aren't http or https (such as about: and moz-extension: pages).
+//
+// Algolia only returns stories whose URL contains every word of the query, and ignores
+// punctuation. So anything in the query that the submitted URL might not have makes the
+// story disappear from the results. The scheme, a leading "www.", the fragment and
+// parameters that don't identify the page are removed. On youtube.com/watch pages only
+// the video id ("v") is kept. Other parameters are kept, because they may be what
+// identifies the page, such as "?id=" on Google Play app pages.
+function discussionSearchUrl(url) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+
+  const host = parsed.host.replace(/^www\./i, "");
+  const isYouTubeWatch = host.toLowerCase() === "youtube.com" && parsed.pathname === "/watch";
+
+  const kept = new URLSearchParams();
+  for (const [key, value] of parsed.searchParams) {
+    const lower = key.toLowerCase();
+    const remove = isYouTubeWatch
+      ? key !== "v"
+      : lower.startsWith("utm_") || UNIDENTIFYING_PARAMS.has(lower);
+    if (!remove) kept.append(key, value);
+  }
+
+  const params = kept.toString();
+  const cleaned = host + parsed.pathname + (params ? `?${params}` : "");
+
+  return "https://hn.algolia.com/?query=" + encodeURIComponent(cleaned) +
+    "&type=story&dateRange=all&restrictSearchableAttributes=url";
+}
+
+// Whether to show "Search this page on Hacker News": the setting is on and the current
+// tab's page can be searched for
+function hnSearchVisible(tab, enabled) {
+  return enabled && Boolean(tab) && discussionSearchUrl(tab.url) !== null;
+}
+
+// Opens the discussion search for `tab` in a new active tab right after it. The new tab's
+// opener is `tab`, so closing the search goes back to the page.
+async function openDiscussionSearch(tab) {
+  const url = tab && discussionSearchUrl(tab.url);
+  if (!url) return;
+
+  await browser.tabs.create({ url, index: tab.index + 1, active: true, openerTabId: tab.id });
 }
 
 // A Markdown link to the tab on one line: "[Title](URL)". Line breaks in the title
