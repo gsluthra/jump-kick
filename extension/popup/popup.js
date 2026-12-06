@@ -101,6 +101,27 @@ const COMMANDS = [
     action: () => closeTabs(otherTabs)
   },
   {
+    id: "move-right",
+    group: "move",
+    title: "Move tabs to the right to a new window",
+    keywords: ["move", "right", "window", "split"],
+    action: () => moveTabsToNewWindow(tabsToRight)
+  },
+  {
+    id: "move-left",
+    group: "move",
+    title: "Move tabs to the left to a new window",
+    keywords: ["move", "left", "window", "split"],
+    action: () => moveTabsToNewWindow(tabsToLeft)
+  },
+  {
+    id: "move-domain",
+    group: "move",
+    title: "Move tabs from this domain to a new window",
+    keywords: ["move", "domain", "site", "window", "split"],
+    action: () => moveTabsToNewWindow(sameDomainTabs)
+  },
+  {
     id: "pop-out",
     group: "window",
     icon: "popOut",
@@ -152,6 +173,7 @@ const COMMANDS = [
 const COMMAND_GROUPS = {
   sort: { label: "Sort", icon: "sort" },
   close: { label: "Close", icon: "close" },
+  move: { label: "Move", icon: "moveWindow" },
   window: { label: "Window", icon: "popOut" },
   copy: { label: "Copy", icon: "copy" },
   settings: { label: "Settings", icon: "settings" }
@@ -165,6 +187,10 @@ const COMMAND_ICONS = {
     ["path", { d: "m3 8 4-4 4 4" }], ["path", { d: "M7 4v16" }]
   ],
   close: [["path", { d: "M18 6 6 18" }], ["path", { d: "m6 6 12 12" }]],
+  moveWindow: [
+    ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }],
+    ["path", { d: "M8 12h8" }], ["path", { d: "m12 8 4 4-4 4" }]
+  ],
   popOut: [
     ["path", { d: "M15 3h6v6" }], ["path", { d: "M10 14 21 3" }],
     ["path", { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" }]
@@ -718,8 +744,32 @@ async function closeTabs(select, windowId = browser.windows.WINDOW_ID_CURRENT) {
   if (ids.length) await browser.tabs.remove(ids);
 }
 
-// Selectors for the close commands. Each gets the window's unpinned tabs and the
-// current tab, and returns the tabs to close.
+// Methods to move tabs
+
+// Moves the tabs that `select` picks from a window (the current window unless
+// `windowId` is given) into one new window, keeping their order. `select` gets the same
+// tabs as it does in closeTabs(), so pinned tabs are never moved. When nothing is picked,
+// no window is created. If the current tab moves, it stays the active tab.
+//
+// The background script does the moving. The new window takes focus, and Firefox then
+// closes the popup and stops its script, which would leave the rest of the tabs behind.
+async function moveTabsToNewWindow(select, windowId = browser.windows.WINDOW_ID_CURRENT) {
+  const tabs = await browser.tabs.query({ windowId });
+  const current = tabs.find(t => t.active);
+  if (!current) return;
+
+  const toMove = select(tabs.filter(t => !t.pinned), current).sort((a, b) => a.index - b.index);
+  if (!toMove.length) return;
+
+  await browser.runtime.sendMessage({
+    type: "moveTabsToNewWindow",
+    tabIds: toMove.map(t => t.id),
+    activeTabId: toMove.some(t => t.id === current.id) ? current.id : null
+  });
+}
+
+// Selectors for the close and move commands. Each gets the window's unpinned tabs and
+// the current tab, and returns the tabs to close or move.
 
 // Tabs whose URL matches another tab's, ignoring the part after "#". From each group
 // the current tab is kept if it is in the group, and otherwise the most recently used.
@@ -742,7 +792,7 @@ function duplicateTabs(tabs, current) {
 }
 
 // Tabs on the current tab's domain, including the current tab. Pages without a
-// domain, such as about: pages, close nothing, so one of them can't close all the others.
+// domain, such as about: pages, pick nothing, so one of them can't close or move all the others.
 function sameDomainTabs(tabs, current) {
   const domain = getDomain(current.url);
   if (!domain) return [];

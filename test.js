@@ -378,6 +378,9 @@ async function main() {
       'Close tabs to the right',
       'Close tabs to the left',
       'Close other tabs',
+      'Move tabs to the right to a new window',
+      'Move tabs to the left to a new window',
+      'Move tabs from this domain to a new window',
       'Pop out current tab into a new window',
       'View current tab in full screen',
       'Copy URL',
@@ -402,20 +405,22 @@ async function main() {
 
     // Text after ">" filters the commands
     for (const [query, expected] of [
-      ['>dom', ['Sort tabs by domain', 'Close tabs from this domain']],
+      ['>dom', ['Sort tabs by domain', 'Close tabs from this domain', 'Move tabs from this domain to a new window']],
       ['>close', [
         'Close duplicate tabs', 'Close tabs from this domain', 'Close tabs to the right',
         'Close tabs to the left', 'Close other tabs'
       ]],
       ['>dup', ['Close duplicate tabs']],
-      ['>right', ['Close tabs to the right']],
-      ['>left', ['Close tabs to the left']],
+      ['>right', ['Close tabs to the right', 'Move tabs to the right to a new window']],
+      ['>left', ['Close tabs to the left', 'Move tabs to the left to a new window']],
+      ['>move', ['Move tabs to the right to a new window', 'Move tabs to the left to a new window', 'Move tabs from this domain to a new window', 'Pop out current tab into a new window']],
+      ['>split', ['Move tabs to the right to a new window', 'Move tabs to the left to a new window', 'Move tabs from this domain to a new window']],
       ['>other', ['Close other tabs']],
       ['> title', ['Sort tabs by title', 'Copy title and URL']],
       ['>copy', ['Copy URL', 'Copy title and URL', 'Copy page details as Markdown']],
       ['>md', ['Copy page details as Markdown']],
       ['>pop', ['Pop out current tab into a new window']],
-      ['>window', ['Pop out current tab into a new window']],
+      ['>window', ['Move tabs to the right to a new window', 'Move tabs to the left to a new window', 'Move tabs from this domain to a new window', 'Pop out current tab into a new window']],
       ['>full', ['View current tab in full screen']],
       ['>clipboard', ['Copy URL', 'Copy title and URL', 'Copy page details as Markdown']],
       ['>settings', ['Open settings']],
@@ -462,6 +467,7 @@ async function main() {
     const EXPECTED_GROUPS = [
       'Sort', 'Sort', 'Sort', 'Sort',
       'Close', 'Close', 'Close', 'Close', 'Close',
+      'Move', 'Move', 'Move',
       'Window', 'Window',
       'Copy', 'Copy', 'Copy',
       'Settings'
@@ -469,6 +475,7 @@ async function main() {
     const EXPECTED_ICONS = [
       'sort', 'sort', 'sort', 'sort',
       'close', 'close', 'close', 'close', 'close',
+      'moveWindow', 'moveWindow', 'moveWindow',
       'popOut', 'fullscreen',
       'copy', 'copy', 'copy',
       'settings'
@@ -499,9 +506,11 @@ async function main() {
     // A divider starts each group after the first, in the full and filtered lists
     for (const [query, expected] of [
       ['>', [
-        'Close duplicate tabs', 'Pop out current tab into a new window', 'Copy URL', 'Open settings'
+        'Close duplicate tabs', 'Move tabs to the right to a new window',
+        'Pop out current tab into a new window', 'Copy URL', 'Open settings'
       ]],
-      ['>dom', ['Close tabs from this domain']],
+      ['>dom', ['Close tabs from this domain', 'Move tabs from this domain to a new window']],
+      ['>window', ['Pop out current tab into a new window']],
       ['> title', ['Copy title and URL']],
       ['>close', []]
     ]) {
@@ -1792,6 +1801,131 @@ async function main() {
 
         if (result.after.join(',') === c.expected && result.mainUnchanged) results.pass(c.name);
         else results.fail(c.name, JSON.stringify(result));
+
+      } catch (e) {
+        results.error(c.name, e);
+      }
+    }
+
+    console.log('----- Moving Tabs to a New Window -----');
+
+    // Opens a new window with the given tabs, pins some of them, activates the tab at
+    // `active`, then runs moveTabsToNewWindow() from popup.js with the named selector on
+    // that window. Returns a label for each tab left behind and for each tab in every
+    // window the command created ("name", with "*" for pinned and "^" for the active tab),
+    // and whether the popup's own window was left alone.
+    async function moveInNewWindow(specs, selectorName, active) {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      return driver.executeScript(async (specs, selectorName, active) => {
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const mainBefore = (await browser.tabs.query({ currentWindow: true })).map(t => t.id);
+
+        const win = await browser.windows.create({ url: specs.map(s => s.url) });
+        for (let i = 0; i < 50; i++) {
+          const tabs = await browser.tabs.query({ windowId: win.id });
+          if (tabs.length === specs.length && tabs.every(t => t.status === 'complete')) break;
+          await wait(200);
+        }
+        const created = await browser.tabs.query({ windowId: win.id });
+        for (let i = 0; i < specs.length; i++) {
+          if (specs[i].pinned) await browser.tabs.update(created[i].id, { pinned: true });
+        }
+        await browser.tabs.update(created[active].id, { active: true });
+        await wait(100);
+
+        // In the toolbar popup, the new window takes focus and Firefox closes the popup,
+        // which stops its script. Stand in for that by never letting the popup's own
+        // windows.create() call return, so the move has to finish without the popup.
+        const create = browser.windows.create;
+        browser.windows.create = (...args) => { create(...args); return new Promise(() => {}); };
+
+        const windowsBefore = (await browser.windows.getAll()).map(w => w.id);
+        moveTabsToNewWindow(window[selectorName], win.id);
+        await wait(1500);
+        browser.windows.create = create;
+
+        const label = (t) => `${new URL(t.url).pathname.slice(1)}${t.pinned ? '*' : ''}${t.active ? '^' : ''}`;
+        const newWindows = (await browser.windows.getAll({ populate: true }))
+          .filter(w => !windowsBefore.includes(w.id))
+          .map(w => w.tabs.map(label).join(','));
+        const left = (await browser.tabs.query({ windowId: win.id })).map(label).join(',');
+        const mainAfter = (await browser.tabs.query({ currentWindow: true })).map(t => t.id);
+
+        for (const w of await browser.windows.getAll()) {
+          if (!windowsBefore.includes(w.id) || w.id === win.id) await browser.windows.remove(w.id);
+        }
+        return { left, newWindows, mainUnchanged: JSON.stringify(mainBefore) === JSON.stringify(mainAfter) };
+      }, specs, selectorName, active);
+    }
+
+    const moveCases = [
+      {
+        name: 'Move tabs to the right moves the tabs right of the current tab, in order',
+        specs: [page('a', true), page('b'), page('c'), page('d'), page('e')],
+        selector: 'tabsToRight',
+        active: 2,
+        left: 'a*,b,c^',
+        moved: ['d^,e']
+      },
+      {
+        name: 'Move tabs to the right moves no pinned tabs when the current tab is pinned',
+        specs: [page('a', true), page('b', true), page('c'), page('d')],
+        selector: 'tabsToRight',
+        active: 0,
+        left: 'a*^,b*',
+        moved: ['c^,d']
+      },
+      {
+        name: 'Move tabs to the left moves only unpinned tabs left of the current tab, in order',
+        specs: [page('a', true), page('b', true), page('c'), page('d'), page('e'), page('f')],
+        selector: 'tabsToLeft',
+        active: 4,
+        left: 'a*,b*,e^,f',
+        moved: ['c^,d']
+      },
+      {
+        name: 'Move tabs from this domain moves the current tab and unpinned tabs on its domain',
+        specs: [local('p1', true), page('q1'), local('p2'), page('q2'), local('p3'), local('p4')],
+        selector: 'sameDomainTabs',
+        active: 4,
+        left: 'p1*,q1,q2^',
+        moved: ['p2,p3^,p4']
+      },
+      {
+        name: 'Move tabs to the right does nothing for the last tab',
+        specs: [page('a'), page('b')],
+        selector: 'tabsToRight',
+        active: 1,
+        left: 'a,b^',
+        moved: []
+      },
+      {
+        name: 'Move tabs to the left does nothing when only pinned tabs are on the left',
+        specs: [page('a', true), page('b')],
+        selector: 'tabsToLeft',
+        active: 1,
+        left: 'a*,b^',
+        moved: []
+      },
+      {
+        name: 'Move tabs from this domain does nothing from a pinned tab with no other tabs on its domain',
+        specs: [local('p1', true), page('q1')],
+        selector: 'sameDomainTabs',
+        active: 0,
+        left: 'p1*^,q1',
+        moved: []
+      }
+    ];
+
+    for (const c of moveCases) {
+      try {
+        const r = await moveInNewWindow(c.specs, c.selector, c.active);
+
+        if (r.left === c.left && JSON.stringify(r.newWindows) === JSON.stringify(c.moved) && r.mainUnchanged)
+          results.pass(c.name);
+        else
+          results.fail(c.name, JSON.stringify(r));
 
       } catch (e) {
         results.error(c.name, e);

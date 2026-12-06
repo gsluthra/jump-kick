@@ -6,6 +6,7 @@
   },
   "devDependencies": {
     "geckodriver": "^4.0.0",
+    "playwright": "^1.65.2",
     "selenium-webdriver": "^4.41.0",
     "selenium-webext-bridge": "^0.1.0"
   }

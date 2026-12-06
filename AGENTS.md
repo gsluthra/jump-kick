@@ -15,6 +15,7 @@ There is no build step and no bundler. The files in `extension/` are loaded by F
 - `extension/popup/fuse.min.js`: vendored Fuse.js 7.1.0. Don't edit it.
 - `extension/background/background.js`: opens the popup from the keyboard shortcut and sets the toolbar tooltip.
 - `extension/options/`: the settings page. Settings are stored in `browser.storage.local`.
+- `preview-popup.js`: Playwright script that screenshots the popup with sample tabs, for visual checks.
 - `test.js`: Selenium integration tests that load the extension into a real Firefox.
 - `zip-package.sh`: builds `jump-kick.zip` for uploading to addons.mozilla.org. It lists every packaged file explicitly, so add new extension files there. The zip is ignored by git: attach builds to GitHub Releases instead of committing them.
 - `assets/`: source artwork that isn't shipped in the extension.
@@ -25,6 +26,7 @@ There is no build step and no bundler. The files in `extension/` are loaded by F
 - Load the extension for manual testing: open `about:debugging` in Firefox, choose "This Firefox", click "Load Temporary Add-on", and select `extension/manifest.json`.
 - Install test dependencies with `npm install`.
 - Run the tests with `./run-tests.sh` (headless) or `node test.js` (shows the browser). Firefox must be installed.
+- To check how the popup looks, run `node preview-popup.js [query] [light|dark] [output.png]`. It uses Playwright to open the popup in Firefox with sample tabs and saves a screenshot. Run `npx playwright install firefox` once first.
 - CI runs the same tests on every push and pull request to `main` (`.github/workflows/test.yml`).
 - Add or update a test in `test.js` for every behavior change. A fix should come with a test that fails without it.
 
