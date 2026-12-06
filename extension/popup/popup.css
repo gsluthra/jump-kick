@@ -43,6 +43,7 @@
 :root[data-theme="dark"] li.group-sort .command-icon { color: #60a5fa; }
 :root[data-theme="dark"] li.group-close .command-icon { color: #fb923c; }
 :root[data-theme="dark"] li.group-move .command-icon { color: #a78bfa; }
+:root[data-theme="dark"] li.group-reload .command-icon { color: #38bdf8; }
 :root[data-theme="dark"] li.group-window .command-icon,
 :root[data-theme="dark"] li.group-settings .command-icon { color: #cbd5e1; }
 :root[data-theme="dark"] li.group-copy .command-icon { color: #4ade80; }
@@ -167,6 +168,7 @@ li.command.group-start {
 li.group-sort .command-icon { color: #2563eb; }
 li.group-close .command-icon { color: #c2410c; }
 li.group-move .command-icon { color: #7c3aed; }
+li.group-reload .command-icon { color: #0369a1; }
 li.group-window .command-icon,
 li.group-settings .command-icon { color: #4b5563; }
 li.group-copy .command-icon { color: #15803d; }

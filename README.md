@@ -23,7 +23,7 @@ Hit a shortcut, type a few letters, and *kick* straight to the tab you want.
   Navigate results with arrow keys and press **Enter** to switch.
 
 - ↕️ **Commands (type `>`)**  
-  Type `>` to list commands: sort the current window's tabs by **URL**, **domain**, **title**, or **last accessed**, close groups of tabs, move groups of tabs to a new window, pop the current tab out into its own window, view it in full screen, copy its URL, search Hacker News for discussions of it, or open the settings page. Type more after `>` to filter, for example `>dom`, `>close`, `>move` or `>copy`.
+  Type `>` to list commands: sort the current window's tabs by **URL**, **domain**, **title**, or **last accessed**, close groups of tabs, move groups of tabs to a new window, reload every tab in the window, pop the current tab out into its own window, view it in full screen, copy its URL, search Hacker News for discussions of it, or open the settings page. Type more after `>` to filter, for example `>dom`, `>close`, `>move`, `>reload` or `>copy`.
 
 - 🌓 **Auto Light/Dark Mode**  
   Matches your Firefox theme automatically.
@@ -68,19 +68,19 @@ You can change this anytime:
 
 Type a few letters and matching tabs appear, most recently used first. Press **Enter** to switch to the selected tab, or click the gear in the top right corner to open the settings page.
 
-![Searching tabs in the light theme](screenshots/1_light-theme-screenshot.jpg)
+<img src="screenshots/1_light-theme-screenshot.jpg" alt="Searching tabs in the light theme" width="536">
 
 ### Dark theme
 
 The popup follows your Firefox theme, so it switches to dark colours when Firefox uses a dark theme.
 
-![Searching tabs in the dark theme](screenshots/2_dark-theme-screenshot.jpg)
+<img src="screenshots/2_dark-theme-screenshot.jpg" alt="Searching tabs in the dark theme" width="536">
 
 ### Match highlighting
 
 With highlighting turned on in the settings, the text that matches each word of your search is marked in each tab's title and URL. When a word only matches with a typo, the closest matching part is marked instead.
 
-![Search results with matched letters highlighted](screenshots/4_light_theme_with_Highlights_on.jpg)
+<img src="screenshots/4_light_theme_with_Highlights_on.jpg" alt="Search results with matched letters highlighted" width="536">
 
 ### Commands
 
@@ -89,7 +89,7 @@ Type `>` to see the commands. Keep typing to filter the list. Each command has a
 The commands are grouped by type:
 
 - **Sort** the current window's tabs by URL, domain, title or last accessed time.
-- **Close** tabs in the current window:
+- **Close** tabs in the current window. If a command would close more than 8 tabs, the popup asks first: choose **Yes, close** (selected, so Enter confirms) or **No, go back**.
   - **Close duplicate tabs** keeps one tab for each URL. URLs that differ only in the part after `#` count as the same. The current tab is kept if it has duplicates, and otherwise the most recently used copy is kept.
   - **Close tabs from this domain** closes every tab on the current tab's domain, including the current tab.
   - **Close tabs to the right** and **Close tabs to the left** close the tabs on that side of the current tab.
@@ -97,6 +97,7 @@ The commands are grouped by type:
 - **Move** tabs from the current window into one new window. The moved tabs keep their order. If there is nothing to move, no window is opened.
   - **Move tabs to the right to a new window** and **Move tabs to the left to a new window** move the tabs on that side of the current tab.
   - **Move tabs from this domain to a new window** moves every tab on the current tab's domain, including the current tab.
+- **Reload all tabs in this window** reloads every tab in the current window, including pinned tabs. Tabs in other windows aren't reloaded. If the window has more than 8 tabs, the popup asks first: choose **Yes, reload all** (selected, so Enter confirms) or **No, go back**.
 - **Pop out current tab into a new window** moves the current tab into a window of its own. It does nothing for a pinned tab or for the only tab in a window.
 - **View current tab in full screen** puts the window into full screen, the same as pressing F11. While the window is in full screen, the command is called **Exit full screen** and puts the window back the way it was.
 - **Copy** the current tab's details to the clipboard:
@@ -114,19 +115,27 @@ The close and move commands never close or move pinned tabs, and sorting keeps p
 
 Here, `>sort` shows only the sort commands.
 
-![The sort commands shown after typing ">sort"](screenshots/5_sort-tabs-command-options.jpg)
+<img src="screenshots/5_sort-tabs-command-options.jpg" alt="The sort commands shown after typing &quot;>sort&quot;" width="536">
+
+Typing `>` on its own lists the commands, grouped by type.
+
+<img src="screenshots/7_command-list-light.png" alt="The command list shown after typing &quot;>&quot;, in the light theme" width="536">
+
+Here, `>re` narrows the list to the commands that match, including **Reload all tabs in this window**.
+
+<img src="screenshots/8_reload-command-filter-dark.png" alt="The commands matching &quot;>re&quot;, in the dark theme" width="536">
 
 ### Web search when no tab matches
 
 If none of your open tabs match, the popup offers to search the web for what you typed, using Firefox's default search engine.
 
-![The web search row shown when no tab matches](screenshots/6_web-search-if-no-results.jpg)
+<img src="screenshots/6_web-search-if-no-results.jpg" alt="The web search row shown when no tab matches" width="536">
 
 ### Settings
 
 The settings page shows your keyboard shortcut and lets you choose the search mode (Fuzzy or Exact), turn match highlighting on or off, and hide the "Search this page on Hacker News" command.
 
-![The settings page](screenshots/3_preferences-screenshot3.jpg)
+<img src="screenshots/3_preferences-screenshot3.jpg" alt="The settings page" width="536">
 
 ---
 

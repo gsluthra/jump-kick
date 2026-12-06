@@ -127,6 +127,13 @@ const COMMANDS = [
     action: () => moveTabsToNewWindow(sameDomainTabs)
   },
   {
+    id: "reload-all",
+    group: "reload",
+    title: "Reload all tabs in this window",
+    keywords: ["reload", "refresh", "all"],
+    action: () => reloadAllTabs()
+  },
+  {
     id: "pop-out",
     group: "window",
     icon: "popOut",
@@ -188,6 +195,7 @@ const COMMAND_GROUPS = {
   sort: { label: "Sort", icon: "sort" },
   close: { label: "Close", icon: "close" },
   move: { label: "Move", icon: "moveWindow" },
+  reload: { label: "Reload", icon: "reload" },
   window: { label: "Window", icon: "popOut" },
   copy: { label: "Copy", icon: "copy" },
   discuss: { label: "Discuss", icon: "discuss" },
@@ -206,6 +214,11 @@ const COMMAND_ICONS = {
     ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }],
     ["path", { d: "M8 12h8" }], ["path", { d: "m12 8 4 4-4 4" }]
   ],
+  reload: [
+    ["path", { d: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" }],
+    ["path", { d: "M21 3v5h-5" }]
+  ],
+  back: [["path", { d: "m12 19-7-7 7-7" }], ["path", { d: "M19 12H5" }]],
   popOut: [
     ["path", { d: "M15 3h6v6" }], ["path", { d: "M10 14 21 3" }],
     ["path", { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" }]
@@ -584,8 +597,7 @@ async function activateResult(result) {
   if (result.type === "noCommands") return;
 
   if (result.type === "command" && typeof result.action === "function") {
-    await result.action();
-    window.close();
+    if ((await result.action()) !== KEEP_OPEN) window.close();
     return;
   }
 
@@ -768,12 +780,17 @@ async function sortWindow(compare, windowId = browser.windows.WINDOW_ID_CURRENT)
 // `windowId` is given). Pinned tabs are never closed: `select` only sees the unpinned
 // tabs, plus the window's active tab, which is the tab that was current when the popup
 // opened. The active tab may itself be pinned.
+//
+// Closing more than CONFIRM_LIMIT tabs asks first, and confirming closes the tabs that
+// were counted.
 async function closeTabs(select, windowId = browser.windows.WINDOW_ID_CURRENT) {
   const tabs = await browser.tabs.query({ windowId });
   const current = tabs.find(t => t.active);
   if (!current) return;
 
   const ids = select(tabs.filter(t => !t.pinned), current).map(t => t.id);
+  if (ids.length > CONFIRM_LIMIT)
+    return askFirst("close", `Yes, close ${ids.length} tabs`, () => browser.tabs.remove(ids));
   if (ids.length) await browser.tabs.remove(ids);
 }
 
@@ -842,6 +859,44 @@ function tabsToLeft(tabs, current) {
 
 function otherTabs(tabs, current) {
   return tabs.filter(t => t.id !== current.id);
+}
+
+// A command's action returns this when it has put something new in the popup, such as
+// a confirmation, so the popup should stay open
+const KEEP_OPEN = Symbol("keepOpen");
+
+// Closing or reloading more tabs than this asks for confirmation first
+const CONFIRM_LIMIT = 8;
+
+// Replaces the results with a confirmation: `yesTitle` (selected, so Enter runs `run`)
+// and "No, go back", which shows the command list again. Typing in the search box also
+// leaves the confirmation. Returns KEEP_OPEN for the command's action to return.
+function askFirst(group, yesTitle, run) {
+  showConfirmation([
+    { type: "command", group, icon: COMMAND_GROUPS[group].icon, title: yesTitle, action: run },
+    {
+      type: "command", group, icon: "back",
+      title: "No, go back",
+      action: () => { showSearchResults(); return KEEP_OPEN; }
+    }
+  ]);
+  return KEEP_OPEN;
+}
+
+// "Reload all tabs in this window": reloads straight away for a few tabs, and otherwise
+// asks first
+async function reloadAllTabs(windowId = browser.windows.WINDOW_ID_CURRENT) {
+  const tabs = await browser.tabs.query({ windowId });
+  if (tabs.length <= CONFIRM_LIMIT) return reloadTabs(windowId);
+  return askFirst("reload", `Yes, reload all ${tabs.length} tabs`, () => reloadTabs(windowId));
+}
+
+// Reloads every tab in a window, pinned tabs included. The active tab is reloaded last,
+// so the others have all been asked to reload before anything can interrupt the popup.
+async function reloadTabs(windowId = browser.windows.WINDOW_ID_CURRENT) {
+  const tabs = await browser.tabs.query({ windowId });
+  const ordered = [...tabs.filter(t => !t.active), ...tabs.filter(t => t.active)];
+  await Promise.all(ordered.map(t => browser.tabs.reload(t.id)));
 }
 
 // Methods for the current tab
@@ -1013,6 +1068,24 @@ function markdownLink(tab) {
   return `[${text}](${href})`;
 }
 
+// Replaces the results with the given choices, with the first one selected
+function showConfirmation(choices) {
+  selectedIndex = 0;
+  currentResults = choices;
+  renderResults(currentResults);
+  commandHints.hidden = false;
+}
+
+// Shows the results for what is in the search box
+function showSearchResults() {
+  selectedIndex = 0;
+  currentResults = searchTabs(searchInput.value);
+  renderResults(currentResults);
+  // The keyboard hints are only shown with the command list
+  commandHints.hidden = !isCommandQuery(searchInput.value);
+  ensureSelectionVisible();
+}
+
 // Replaces the results with a single message row that can't be selected
 function showStatus(message) {
   currentResults = [];
@@ -1027,14 +1100,7 @@ function showStatus(message) {
 
 const commandHints = document.getElementById("commandHints");
 
-searchInput.addEventListener("input", () => {
-  selectedIndex = 0;
-  currentResults = searchTabs(searchInput.value);
-  renderResults(currentResults);
-  // The keyboard hints are only shown with the command list
-  commandHints.hidden = !isCommandQuery(searchInput.value);
-  ensureSelectionVisible();
-});
+searchInput.addEventListener("input", showSearchResults);
 
 searchInput.addEventListener("keydown", (e) => {
   if (e.key === "ArrowDown") {
