@@ -475,6 +475,7 @@ async function main() {
       'Move tabs to the right to a new window',
       'Move tabs to the left to a new window',
       'Move tabs from this domain to a new window',
+      'Reload all tabs in this window',
       'Pop out current tab into a new window',
       'View current tab in full screen',
       'Copy URL',
@@ -515,7 +516,9 @@ async function main() {
       ['>copy', ['Copy URL', 'Copy title and URL', 'Copy page details as Markdown']],
       ['>md', ['Copy page details as Markdown']],
       ['>pop', ['Pop out current tab into a new window']],
-      ['>window', ['Move tabs to the right to a new window', 'Move tabs to the left to a new window', 'Move tabs from this domain to a new window', 'Pop out current tab into a new window']],
+      ['>window', ['Move tabs to the right to a new window', 'Move tabs to the left to a new window', 'Move tabs from this domain to a new window', 'Reload all tabs in this window', 'Pop out current tab into a new window']],
+      ['>reload', ['Reload all tabs in this window']],
+      ['>refresh', ['Reload all tabs in this window']],
       ['>full', ['View current tab in full screen']],
       ['>clipboard', ['Copy URL', 'Copy title and URL', 'Copy page details as Markdown']],
       ['>settings', ['Open settings']],
@@ -563,6 +566,7 @@ async function main() {
       'Sort', 'Sort', 'Sort', 'Sort',
       'Close', 'Close', 'Close', 'Close', 'Close',
       'Move', 'Move', 'Move',
+      'Reload',
       'Window', 'Window',
       'Copy', 'Copy', 'Copy',
       'Discuss',
@@ -572,6 +576,7 @@ async function main() {
       'sort', 'sort', 'sort', 'sort',
       'close', 'close', 'close', 'close', 'close',
       'moveWindow', 'moveWindow', 'moveWindow',
+      'reload',
       'popOut', 'fullscreen',
       'copy', 'copy', 'copy',
       'hackerNews',
@@ -603,11 +608,11 @@ async function main() {
     for (const [query, expected] of [
       ['>', [
         'Close duplicate tabs', 'Move tabs to the right to a new window',
-        'Pop out current tab into a new window', 'Copy URL',
+        'Reload all tabs in this window', 'Pop out current tab into a new window', 'Copy URL',
         'Search this page on Hacker News', 'Open settings'
       ]],
       ['>dom', ['Close tabs from this domain', 'Move tabs from this domain to a new window']],
-      ['>window', ['Pop out current tab into a new window']],
+      ['>window', ['Reload all tabs in this window', 'Pop out current tab into a new window']],
       ['> title', ['Copy title and URL']],
       ['>close', []]
     ]) {
@@ -2218,6 +2223,79 @@ async function main() {
       }
     }
 
+    // Opens a window with a pinned tab, the current tab and `count` other tabs, then runs
+    // the "Close other tabs" selector through closeTabs() on it. If the popup asks for
+    // confirmation, presses Enter after moving down `choiceIndex` rows. Returns the rows
+    // the popup showed and how many tabs are left in the window.
+    async function closeOthersWithCount(count, choiceIndex = 0) {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      await driver.executeScript(() => { window.close = () => {}; });
+
+      const shown = await driver.executeScript(async (urls) => {
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const win = await browser.windows.create({ url: urls });
+        for (let i = 0; i < 50; i++) {
+          const tabs = await browser.tabs.query({ windowId: win.id });
+          if (tabs.length === urls.length && tabs.every(t => t.status === 'complete')) break;
+          await wait(200);
+        }
+        const created = await browser.tabs.query({ windowId: win.id });
+        await browser.tabs.update(created[0].id, { pinned: true });
+        await browser.tabs.update(created[1].id, { active: true });
+        window.__closeWindowId = win.id;
+
+        await closeTabs(otherTabs, win.id);
+        await wait(500);
+        return Array.from(document.querySelectorAll('#results li')).map(li => li.textContent);
+      }, Array.from({ length: count + 2 }, (_, i) => page(`c${i}`).url));
+
+      if (shown.some(t => t.includes('Yes, close'))) {
+        for (let i = 0; i < choiceIndex; i++) await pressKey(driver, 'ArrowDown');
+        await pressKey(driver, 'Enter');
+        await sleep(800);
+      }
+
+      return driver.executeScript(async (shown) => {
+        const id = window.__closeWindowId;
+        const left = (await browser.tabs.query({ windowId: id })).length;
+        await browser.windows.remove(id);
+        return { shown, left };
+      }, shown);
+    }
+
+    try {
+      const r = await closeOthersWithCount(8);
+      if (r.left === 2 && !r.shown.some(t => t.includes('Yes, close')))
+        results.pass('Closing 8 tabs closes them straight away');
+      else
+        results.fail('Closing 8 tabs closes them straight away', JSON.stringify(r));
+    } catch (e) {
+      results.error('Closing 8 tabs closes them straight away', e);
+    }
+
+    try {
+      const r = await closeOthersWithCount(9, 0);
+      const asked = r.shown.length === 2 && r.shown[0].startsWith('Yes, close 9 tabs') &&
+        r.shown[1].startsWith('No, go back');
+      if (asked && r.left === 2)
+        results.pass('Closing 9 tabs asks first, and Enter closes them');
+      else
+        results.fail('Closing 9 tabs asks first, and Enter closes them', JSON.stringify(r));
+    } catch (e) {
+      results.error('Closing 9 tabs asks first, and Enter closes them', e);
+    }
+
+    try {
+      const r = await closeOthersWithCount(9, 1);
+      if (r.left === 11)
+        results.pass('"No, go back" closes no tabs');
+      else
+        results.fail('"No, go back" closes no tabs', JSON.stringify(r));
+    } catch (e) {
+      results.error('"No, go back" closes no tabs', e);
+    }
+
     console.log('----- Moving Tabs to a New Window -----');
 
     // Opens a new window with the given tabs, pins some of them, activates the tab at
@@ -2341,6 +2419,101 @@ async function main() {
       } catch (e) {
         results.error(c.name, e);
       }
+    }
+
+    console.log('----- Reloading Tabs -----');
+
+    // Opens a window with `count` test pages (the first one pinned) and a second window
+    // with two pages, then runs reloadAllTabs() from popup.js on the first window. If the
+    // popup asks for confirmation, presses Enter after moving down `choiceIndex` rows.
+    // Watches tabs.onUpdated for tabs starting to load again. Returns how many tabs
+    // reloaded in each window, the rows the popup showed, and the rows after answering.
+    async function reloadInNewWindow(count, choiceIndex = 0) {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      await driver.executeScript(() => { window.close = () => {}; });
+
+      const shown = await driver.executeScript(async (target, other) => {
+        const wait = (ms) => new Promise(res => setTimeout(res, ms));
+        const openWindow = async (urls) => {
+          const win = await browser.windows.create({ url: urls });
+          for (let i = 0; i < 50; i++) {
+            const tabs = await browser.tabs.query({ windowId: win.id });
+            if (tabs.length === urls.length && tabs.every(t => t.status === 'complete')) return tabs;
+            await wait(200);
+          }
+          return browser.tabs.query({ windowId: win.id });
+        };
+
+        const targetTabs = await openWindow(target);
+        const otherTabs = await openWindow(other);
+        await browser.tabs.update(targetTabs[0].id, { pinned: true });
+        await wait(300);
+
+        const reloaded = new Set();
+        browser.tabs.onUpdated.addListener((id, change) => {
+          if (change.status === 'loading') reloaded.add(id);
+        });
+        window.__reload = { targetTabs, otherTabs, reloaded };
+
+        await reloadAllTabs(targetTabs[0].windowId);
+        await wait(1000);
+        return Array.from(document.querySelectorAll('#results li')).map(li => li.textContent);
+      }, Array.from({ length: count }, (_, i) => page(`r${i}`).url), [page('x').url, page('y').url]);
+
+      let after = null;
+      if (shown.some(t => t.includes('Yes, reload'))) {
+        for (let i = 0; i < choiceIndex; i++) await pressKey(driver, 'ArrowDown');
+        await pressKey(driver, 'Enter');
+        await sleep(1500);
+        after = await driver.executeScript(() =>
+          Array.from(document.querySelectorAll('#results li')).map(li => li.textContent));
+      }
+
+      return driver.executeScript(async (shown, after) => {
+        const { targetTabs, otherTabs, reloaded } = window.__reload;
+        const result = {
+          target: targetTabs.filter(t => reloaded.has(t.id)).length,
+          other: otherTabs.filter(t => reloaded.has(t.id)).length,
+          shown, after
+        };
+        await browser.windows.remove(targetTabs[0].windowId);
+        await browser.windows.remove(otherTabs[0].windowId);
+        return result;
+      }, shown, after);
+    }
+
+    try {
+      const r = await reloadInNewWindow(8);
+      if (r.target === 8 && r.other === 0 && !r.shown.some(t => t.includes('Yes, reload')))
+        results.pass('Reload all tabs reloads 8 tabs straight away, pinned included, and no others');
+      else
+        results.fail('Reload all tabs reloads 8 tabs straight away, pinned included, and no others', JSON.stringify(r));
+    } catch (e) {
+      results.error('Reload all tabs reloads 8 tabs straight away, pinned included, and no others', e);
+    }
+
+    try {
+      const r = await reloadInNewWindow(9, 0);
+      const asked = r.shown.length === 2 && r.shown[0].startsWith('Yes, reload all 9 tabs') &&
+        r.shown[1].startsWith('No, go back');
+      if (asked && r.target === 9 && r.other === 0)
+        results.pass('Reload all tabs asks first for 9 tabs, and Enter reloads them all');
+      else
+        results.fail('Reload all tabs asks first for 9 tabs, and Enter reloads them all', JSON.stringify(r));
+    } catch (e) {
+      results.error('Reload all tabs asks first for 9 tabs, and Enter reloads them all', e);
+    }
+
+    try {
+      const r = await reloadInNewWindow(9, 1);
+      if (r.target === 0 && r.other === 0 && Array.isArray(r.after) &&
+          !r.after.some(t => t.includes('Yes, reload')))
+        results.pass('"No, go back" reloads nothing and leaves the confirmation');
+      else
+        results.fail('"No, go back" reloads nothing and leaves the confirmation', JSON.stringify(r));
+    } catch (e) {
+      results.error('"No, go back" reloads nothing and leaves the confirmation', e);
     }
 
     // Goes through the real ">dup" command in the popup's own window. Earlier tests can

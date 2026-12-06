@@ -36,13 +36,19 @@ function stubBrowser(sampleTabs) {
       local: { get: async () => ({}) },
       session: { get: async () => ({}), set: noop, remove: noop }
     },
-    tabs: { query: async () => tabs, update: noop, move: noop, remove: noop },
+    tabs: { query: async () => tabs, update: noop, move: noop, remove: noop, create: noop, reload: noop },
     windows: {
       WINDOW_ID_CURRENT: -2,
       getCurrent: async () => ({ id: 1, state: 'normal' }),
       get: async () => ({ id: 1, state: 'normal' }),
       create: noop,
       update: noop
+    },
+    permissions: {
+      contains: async () => true,
+      request: async () => true,
+      onAdded: { addListener: () => {} },
+      onRemoved: { addListener: () => {} }
     },
     runtime: { openOptionsPage: noop, sendMessage: noop },
     search: { search: noop }
