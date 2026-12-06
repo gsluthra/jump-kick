@@ -202,7 +202,10 @@ async function main() {
     console.log('Setting up Firefox');
     geckodriver = await startGeckodriver();
     browser = await launchBrowser({
-      extensions: [EXT_DIR]
+      extensions: [EXT_DIR],
+      // Accept optional permission prompts without showing them, so the tests can give
+      // the "browsingActivity" data consent that the Hacker News command asks for
+      preferences: { 'extensions.webextOptionalPermissionPrompts': false }
     });
 
     const { driver, testBridge: bridge } = browser;
@@ -1725,10 +1728,47 @@ async function main() {
       results.error('Turning off the Hacker News setting hides the command', e);
     }
 
-    // Running the command opens one new active tab after the current tab, opened by it.
-    // browser.tabs.create is replaced with a stub, so nothing is loaded.
-    try {
-      await loadPopupOver('page');
+    // Gives or withdraws the "browsingActivity" data consent from the extension page
+    // that is open. Firefox only accepts a consent request during real user input, so a
+    // key is typed into a box whose handler makes the request. The prompt is accepted
+    // automatically because of the preference set when the browser started.
+    async function setDataConsent(granted) {
+      if (!granted) {
+        await driver.executeScript(() => browser.permissions.remove({ data_collection: ['browsingActivity'] }));
+        return;
+      }
+      await driver.executeScript(() => {
+        const box = document.createElement('input');
+        box.id = 'consentBox';
+        box.addEventListener('keydown', () => {
+          browser.permissions.request({ data_collection: ['browsingActivity'] });
+        }, { once: true });
+        document.body.appendChild(box);
+      });
+      await driver.findElement(By.id('consentBox')).sendKeys('a');
+      await sleep(500);
+      await driver.executeScript(() => document.getElementById('consentBox').remove());
+    }
+
+    const hasDataConsent = () => driver.executeScript(() =>
+      browser.permissions.contains({ data_collection: ['browsingActivity'] }));
+
+    // Replaces browser.tabs.create in the background script with a stub that records
+    // its arguments, so a search opened from there doesn't load anything
+    async function stubBackgroundTabsCreate() {
+      await driver.executeScript(async () => {
+        const bg = await browser.runtime.getBackgroundPage();
+        bg.__created = [];
+        bg.browser.tabs.create = async (props) => { bg.__created.push(props); return { id: -1 }; };
+      });
+    }
+
+    const backgroundCreated = () => driver.executeScript(async () =>
+      (await browser.runtime.getBackgroundPage()).__created);
+
+    // Runs the Hacker News command with a real Enter key press, after stubbing the
+    // popup's browser.tabs.create. Returns the current tab and the popup's create calls.
+    async function runHnCommand() {
       const page = await driver.executeScript(async () => {
         const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
         window.__created = [];
@@ -1737,27 +1777,135 @@ async function main() {
         return { id: tab.id, index: tab.index, url: tab.url };
       });
       await setSearchQuery(driver, '>hacker news');
-      await pressKey(driver, 'Enter');
-      await sleep(500);
-      const calls = await driver.executeScript(() => window.__created);
+      await driver.findElement(By.id('search')).sendKeys(Key.ENTER);
+      await sleep(1000);
+      const popupCreated = await driver.executeScript(() => window.__created);
+      return { page, popupCreated };
+    }
+
+    const expectedSearchTab = (page) => ({
+      url: 'https://hn.algolia.com/?query=' + encodeURIComponent(page.url.replace(/^http:\/\//, '')) +
+        '&type=story&dateRange=all&restrictSearchableAttributes=url',
+      index: page.index + 1,
+      active: true,
+      openerTabId: page.id
+    });
+
+    const sameProps = (a, b) => !!a && Object.keys(b).length === Object.keys(a).length &&
+      Object.keys(b).every(k => a[k] === b[k]);
+
+    // Without consent, running the command asks Firefox for it, and the background
+    // script opens the search once it is given
+    try {
+      await loadPopupOver('page');
+      await setDataConsent(false);
+      await loadPopupOver('page');
+      await stubBackgroundTabsCreate();
+      const { page, popupCreated } = await runHnCommand();
+      const bgCreated = await backgroundCreated();
+      const consent = await hasDataConsent();
+
+      if (consent === true && popupCreated.length === 0 && bgCreated.length === 1 &&
+          sameProps(bgCreated[0], expectedSearchTab(page)))
+        results.pass('Without consent, the Hacker News command asks for it and opens the search once given');
+      else
+        results.fail('Without consent, the Hacker News command asks for it and opens the search once given',
+          JSON.stringify({ consent, popupCreated, bgCreated, want: expectedSearchTab(page) }));
+
+    } catch (e) {
+      results.error('Without consent, the Hacker News command asks for it and opens the search once given', e);
+    }
+
+    // If consent is refused, nothing opens and the background script forgets the search
+    try {
+      await setDataConsent(false);
+      await loadPopupOver('page');
+      await stubBackgroundTabsCreate();
+      await driver.executeScript(() => {
+        window.__requests = 0;
+        browser.permissions.request = async () => { window.__requests++; return false; };
+      });
+      const { popupCreated } = await runHnCommand();
+      const r = await driver.executeScript(async () => {
+        const bg = await browser.runtime.getBackgroundPage();
+        return { requests: window.__requests, pending: bg.takePendingSearch(), bgCreated: bg.__created };
+      });
+      const consent = await hasDataConsent();
+
+      if (r.requests === 1 && r.pending === null && r.bgCreated.length === 0 &&
+          popupCreated.length === 0 && consent === false)
+        results.pass('If consent is refused, the Hacker News command opens nothing');
+      else
+        results.fail('If consent is refused, the Hacker News command opens nothing', JSON.stringify({ ...r, popupCreated, consent }));
+
+    } catch (e) {
+      results.error('If consent is refused, the Hacker News command opens nothing', e);
+    }
+
+    // A search waiting for consent is dropped after a minute
+    try {
+      const r = await driver.executeScript(async () => {
+        const bg = await browser.runtime.getBackgroundPage();
+        const props = { url: 'https://hn.algolia.com/?query=x', index: 1, active: true, openerTabId: 1 };
+        await browser.runtime.sendMessage({ type: 'openAfterConsent', props });
+        const late = bg.takePendingSearch(Date.now() + 61 * 1000);
+        await browser.runtime.sendMessage({ type: 'openAfterConsent', props });
+        const inTime = bg.takePendingSearch(Date.now() + 30 * 1000);
+        const again = bg.takePendingSearch();
+        return { late, inTime: inTime && inTime.url, again };
+      });
+
+      if (r.late === null && r.inTime === 'https://hn.algolia.com/?query=x' && r.again === null)
+        results.pass('A Hacker News search waiting for consent is dropped after a minute');
+      else
+        results.fail('A Hacker News search waiting for consent is dropped after a minute', JSON.stringify(r));
+
+    } catch (e) {
+      results.error('A Hacker News search waiting for consent is dropped after a minute', e);
+    }
+
+    // The settings page explains the consent and shows whether it was given
+    try {
+      await driver.get(optionsUrl);
+      await sleep(1000);
+      await setDataConsent(false);
+      await sleep(300);
+      const statusText = () => driver.executeScript(() => {
+        const el = document.getElementById('hnConsentStatus');
+        return el.hidden ? null : el.textContent;
+      });
+      const before = await statusText();
+      await setDataConsent(true);
+      await sleep(300);
+      const after = await statusText();
+
+      if (before && before.includes('ask for your permission the first time') &&
+          after && after.includes('You have allowed'))
+        results.pass('The settings page explains the Hacker News consent and shows whether it was given');
+      else
+        results.fail('The settings page explains the Hacker News consent and shows whether it was given', JSON.stringify({ before, after }));
+
+    } catch (e) {
+      results.error('The settings page explains the Hacker News consent and shows whether it was given', e);
+    }
+
+    // With consent, running the command opens one new active tab after the current tab,
+    // opened by it. browser.tabs.create is replaced with a stub, so nothing is loaded.
+    try {
+      await loadPopupOver('page');
+      await setDataConsent(true);
+      await loadPopupOver('page');
+      await stubBackgroundTabsCreate();
+      const { page, popupCreated } = await runHnCommand();
+      const bgCreated = await backgroundCreated();
 
       // The test pages are served from http://127.0.0.1:8080/, with no parameters or fragment
-      const want = {
-        url: 'https://hn.algolia.com/?query=' + encodeURIComponent(page.url.replace(/^http:\/\//, '')) +
-          '&type=story&dateRange=all&restrictSearchableAttributes=url',
-        index: page.index + 1,
-        active: true,
-        openerTabId: page.id
-      };
-
-      const sameProps = (a, b) => Object.keys(b).length === Object.keys(a).length &&
-        Object.keys(b).every(k => a[k] === b[k]);
-
-      if (page.url.startsWith('http://127.0.0.1:8080/') && calls.length === 1 && sameProps(calls[0], want))
+      if (page.url.startsWith('http://127.0.0.1:8080/') && popupCreated.length === 1 &&
+          sameProps(popupCreated[0], expectedSearchTab(page)) && bgCreated.length === 0)
         results.pass('Running the Hacker News command opens the search in one active tab after the current tab');
       else
         results.fail('Running the Hacker News command opens the search in one active tab after the current tab',
-          JSON.stringify({ page, calls, want }));
+          JSON.stringify({ page, popupCreated, bgCreated, want: expectedSearchTab(page) }));
 
     } catch (e) {
       results.error('Running the Hacker News command opens the search in one active tab after the current tab', e);

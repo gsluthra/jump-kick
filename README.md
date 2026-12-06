@@ -103,8 +103,12 @@ The commands are grouped by type:
   - **Copy URL** copies the URL.
   - **Copy title and URL** copies the title on one line and the URL on the next.
   - **Copy page details as Markdown** copies a Markdown link on one line, such as `[Page title](https://example.com/page)`.
-- **Search this page on Hacker News** opens a new tab, next to the current one, with a search on [hn.algolia.com](https://hn.algolia.com/) for Hacker News stories submitted with the current page's URL. Filter for it with `>hn`. Before searching, the URL is cleaned up so it matches how it was most likely submitted: the `https://`, a leading `www.`, the part after `#` and tracking parameters such as `utm_source` are removed. On a site's home page the search shows stories from across the whole site. The command is only shown on `http` and `https` pages. Running it sends the page's URL to hn.algolia.com, and you can hide the command in the settings.
+- **Search this page on Hacker News** opens a new tab, next to the current one, with a search on [hn.algolia.com](https://hn.algolia.com/) for Hacker News stories submitted with the current page's URL. Filter for it with `>hn`. Before searching, the URL is cleaned up so it matches how it was most likely submitted: the `https://`, a leading `www.`, the part after `#` and tracking parameters such as `utm_source` are removed. On a site's home page the search shows stories from across the whole site. The command is only shown on `http` and `https` pages, and you can hide it in the settings.
 - **Open settings** opens the settings page.
+
+#### Why Firefox asks for permission before the Hacker News search
+
+Running **Search this page on Hacker News** sends the current page's URL to hn.algolia.com, in the address of the tab it opens. Jump-Kick doesn't send anything else, and doesn't contact any site on its own. Firefox counts page URLs as "browsing activity", so Jump-Kick lists it as optional data, and Firefox asks for your permission the first time you run the command. If you say yes, the search opens. If you say no, nothing is sent and nothing opens. You can change your answer at any time in `about:addons`, on Jump-Kick's page. The settings page also shows whether you have given permission.
 
 The close and move commands never close or move pinned tabs, and sorting keeps pinned tabs in front of the others.
 
