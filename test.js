@@ -362,7 +362,7 @@ async function main() {
         return {
           titles: items
             .filter(li => li.classList.contains('command'))
-            .map(li => (li.textContent || '').replace(/^\s*⚡\s*/u, '').trim()),
+            .map(li => li.querySelector('.command-title').textContent),
           otherRows: items.filter(li => !li.classList.contains('command')).length
         };
       });
@@ -435,6 +435,139 @@ async function main() {
       } catch (e) {
         results.error(name, e);
       }
+    }
+
+    console.log('----- Command List Look -----');
+
+    // Returns each command row's icon, group label and whether it starts a new group
+    async function getCommandRowDetails() {
+      return driver.executeScript(() =>
+        Array.from(document.querySelectorAll('#results li.command')).map(li => ({
+          title: li.querySelector('.command-title').textContent,
+          icon: li.querySelector('svg.command-icon')?.getAttribute('data-icon') || null,
+          group: li.querySelector('.command-group')?.textContent || null,
+          groupStart: li.classList.contains('group-start'),
+          text: li.textContent
+        })));
+    }
+
+    // Whether the keyboard hint footer is shown
+    async function hintsVisible() {
+      return driver.executeScript(() => {
+        const el = document.getElementById('commandHints');
+        return !!el && getComputedStyle(el).display !== 'none';
+      });
+    }
+
+    const EXPECTED_GROUPS = [
+      'Sort', 'Sort', 'Sort', 'Sort',
+      'Close', 'Close', 'Close', 'Close', 'Close',
+      'Window', 'Window',
+      'Copy', 'Copy', 'Copy',
+      'Settings'
+    ];
+    const EXPECTED_ICONS = [
+      'sort', 'sort', 'sort', 'sort',
+      'close', 'close', 'close', 'close', 'close',
+      'popOut', 'fullscreen',
+      'copy', 'copy', 'copy',
+      'settings'
+    ];
+
+    // Every command has an icon for its type and its group name, and no row shows ⚡
+    try {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      await setSearchQuery(driver, '>');
+      const rows = await getCommandRowDetails();
+
+      const icons = rows.map(r => r.icon);
+      const groups = rows.map(r => r.group);
+      const noBolt = rows.every(r => !r.text.includes('⚡'));
+
+      if (JSON.stringify(icons) === JSON.stringify(EXPECTED_ICONS) &&
+          JSON.stringify(groups) === JSON.stringify(EXPECTED_GROUPS) && noBolt)
+        results.pass('Each command shows an icon for its type and its group name, without ⚡');
+      else
+        results.fail('Each command shows an icon for its type and its group name, without ⚡',
+          JSON.stringify({ icons, groups, noBolt }));
+
+    } catch (e) {
+      results.error('Each command shows an icon for its type and its group name, without ⚡', e);
+    }
+
+    // A divider starts each group after the first, in the full and filtered lists
+    for (const [query, expected] of [
+      ['>', [
+        'Close duplicate tabs', 'Pop out current tab into a new window', 'Copy URL', 'Open settings'
+      ]],
+      ['>dom', ['Close tabs from this domain']],
+      ['> title', ['Copy title and URL']],
+      ['>close', []]
+    ]) {
+      const name = `"${query}" shows dividers before ${expected.length ? expected.join(', ') : 'no rows'}`;
+      try {
+        await setSearchQuery(driver, query);
+        const rows = await getCommandRowDetails();
+        const starts = rows.filter(r => r.groupStart).map(r => r.title);
+
+        if (JSON.stringify(starts) === JSON.stringify(expected) && rows.length > 0 && !rows[0].groupStart)
+          results.pass(name);
+        else
+          results.fail(name, JSON.stringify(starts));
+
+      } catch (e) {
+        results.error(name, e);
+      }
+    }
+
+    // Arrow keys move one command at a time across a divider
+    try {
+      await setSearchQuery(driver, '>');
+      for (let i = 0; i < 4; i++) await pressKey(driver, 'ArrowDown');
+      const index = await getSelectedIndex(driver);
+      const selectedTitle = await driver.executeScript(() =>
+        document.querySelector('#results li.selected .command-title')?.textContent);
+      await pressKey(driver, 'ArrowUp');
+      const back = await driver.executeScript(() =>
+        document.querySelector('#results li.selected .command-title')?.textContent);
+
+      if (index === 4 && selectedTitle === 'Close duplicate tabs' && back === 'Sort tabs by last accessed')
+        results.pass('Arrow keys move one command at a time across a divider');
+      else
+        results.fail('Arrow keys move one command at a time across a divider',
+          JSON.stringify({ index, selectedTitle, back }));
+
+    } catch (e) {
+      results.error('Arrow keys move one command at a time across a divider', e);
+    }
+
+    // The keyboard hints only show with the command list
+    try {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      const seen = { onLoad: await hintsVisible() };
+      await setSearchQuery(driver, '>');
+      seen.commands = await hintsVisible();
+      await setSearchQuery(driver, '>zzzz');
+      seen.noMatch = await hintsVisible();
+      await setSearchQuery(driver, 'al');
+      seen.tabSearch = await hintsVisible();
+      await setSearchQuery(driver, '>');
+      await setSearchQuery(driver, '');
+      seen.cleared = await hintsVisible();
+
+      const text = await driver.executeScript(() =>
+        document.getElementById('commandHints').textContent.replace(/\s+/g, ' ').trim());
+
+      if (!seen.onLoad && seen.commands && seen.noMatch && !seen.tabSearch && !seen.cleared &&
+          text === '↑ ↓ to move Enter to run Esc to close')
+        results.pass('Keyboard hints show only with the command list');
+      else
+        results.fail('Keyboard hints show only with the command list', JSON.stringify({ seen, text }));
+
+    } catch (e) {
+      results.error('Keyboard hints show only with the command list', e);
     }
 
     // Ordinary queries never show commands, including "sort" itself

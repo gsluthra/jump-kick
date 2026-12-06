@@ -39,95 +39,172 @@ let isFullscreen = false; // whether the popup's window was in full screen when 
 const COMMANDS = [
   {
     id: "sort-url",
+    group: "sort",
     title: "Sort tabs by URL",
     keywords: ["sort", "url", "alphabetical"],
     action: () => sortWindow(byUrl)
   },
   {
     id: "sort-domain",
+    group: "sort",
     title: "Sort tabs by domain",
     keywords: ["sort", "domain"],
     action: () => sortWindow(byDomain)
   },
   {
     id: "sort-title",
+    group: "sort",
     title: "Sort tabs by title",
     keywords: ["sort", "title"],
     action: () => sortWindow(byTitle)
   },
   {
     id: "sort-recent",
+    group: "sort",
     title: "Sort tabs by last accessed",
     keywords: ["sort", "recent"],
     action: () => sortWindow(byLastAccessed)
   },
   {
     id: "close-duplicates",
+    group: "close",
     title: "Close duplicate tabs",
     keywords: ["close", "duplicate", "dupes"],
     action: () => closeTabs(duplicateTabs)
   },
   {
     id: "close-domain",
+    group: "close",
     title: "Close tabs from this domain",
     keywords: ["close", "domain", "site"],
     action: () => closeTabs(sameDomainTabs)
   },
   {
     id: "close-right",
+    group: "close",
     title: "Close tabs to the right",
     keywords: ["close", "right"],
     action: () => closeTabs(tabsToRight)
   },
   {
     id: "close-left",
+    group: "close",
     title: "Close tabs to the left",
     keywords: ["close", "left"],
     action: () => closeTabs(tabsToLeft)
   },
   {
     id: "close-others",
+    group: "close",
     title: "Close other tabs",
     keywords: ["close", "other", "all"],
     action: () => closeTabs(otherTabs)
   },
   {
     id: "pop-out",
+    group: "window",
+    icon: "popOut",
     title: "Pop out current tab into a new window",
     keywords: ["pop", "out", "window", "move"],
     action: () => popOutCurrentTab()
   },
   {
     id: "fullscreen",
+    group: "window",
+    icon: "fullscreen",
     title: () => (isFullscreen ? "Exit full screen" : "View current tab in full screen"),
     keywords: ["full", "screen", "fullscreen", "f11"],
     action: () => toggleFullscreen()
   },
   {
     id: "copy-url",
+    group: "copy",
     title: "Copy URL",
     keywords: ["copy", "url", "link", "clipboard"],
     action: () => copyCurrentTab(tab => tab.url || "")
   },
   {
     id: "copy-title-url",
+    group: "copy",
     title: "Copy title and URL",
     keywords: ["copy", "link", "clipboard"],
     action: () => copyCurrentTab(tab => [tab.title, tab.url].filter(Boolean).join("\n"))
   },
   {
     id: "copy-markdown",
+    group: "copy",
     title: "Copy page details as Markdown",
     keywords: ["copy", "markdown", "md", "link", "clipboard"],
     action: () => copyCurrentTab(markdownLink)
   },
   {
     id: "open-settings",
+    group: "settings",
     title: "Open settings",
     keywords: ["settings", "preferences", "options"],
     action: openSettings
   }
 ];
+
+// The command list shows each command's group name on the right of its row, and a
+// divider where one group ends and the next begins. A command's icon is its group's
+// icon unless the command sets its own.
+const COMMAND_GROUPS = {
+  sort: { label: "Sort", icon: "sort" },
+  close: { label: "Close", icon: "close" },
+  window: { label: "Window", icon: "popOut" },
+  copy: { label: "Copy", icon: "copy" },
+  settings: { label: "Settings", icon: "settings" }
+};
+
+// Outline icons drawn with the row's text colour (stroke="currentColor"), so CSS can
+// colour them per group and per theme. Each is a list of [tag, attributes] on a 24x24 grid.
+const COMMAND_ICONS = {
+  sort: [
+    ["path", { d: "m21 16-4 4-4-4" }], ["path", { d: "M17 20V4" }],
+    ["path", { d: "m3 8 4-4 4 4" }], ["path", { d: "M7 4v16" }]
+  ],
+  close: [["path", { d: "M18 6 6 18" }], ["path", { d: "m6 6 12 12" }]],
+  popOut: [
+    ["path", { d: "M15 3h6v6" }], ["path", { d: "M10 14 21 3" }],
+    ["path", { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" }]
+  ],
+  fullscreen: [
+    ["path", { d: "M8 3H5a2 2 0 0 0-2 2v3" }], ["path", { d: "M21 8V5a2 2 0 0 0-2-2h-3" }],
+    ["path", { d: "M3 16v3a2 2 0 0 0 2 2h3" }], ["path", { d: "M16 21h3a2 2 0 0 0 2-2v-3" }]
+  ],
+  copy: [
+    ["rect", { width: "14", height: "14", x: "8", y: "8", rx: "2" }],
+    ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" }]
+  ],
+  settings: [
+    ["circle", { cx: "12", cy: "12", r: "3" }],
+    ["path", { d: "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" }]
+  ]
+};
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function createCommandIcon(name) {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("class", "command-icon");
+  svg.setAttribute("data-icon", name);
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", "16");
+  svg.setAttribute("height", "16");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  for (const [tag, attrs] of COMMAND_ICONS[name] || []) {
+    const shape = document.createElementNS(SVG_NS, tag);
+    for (const [key, value] of Object.entries(attrs)) shape.setAttribute(key, value);
+    svg.appendChild(shape);
+  }
+  return svg;
+}
 
 // Opens the extension's settings page in a tab
 function openSettings() {
@@ -494,11 +571,22 @@ function renderResults(results) {
       row.appendChild(quoted);
       li.appendChild(row);
     } else if (isCommand) {
-      li.classList.add("command");
-      const row = document.createElement("div");
-      row.className = "command-row";
-      row.textContent = `⚡ ${result.title}`;
-      li.appendChild(row);
+      li.classList.add("command", `group-${result.group}`);
+      // A divider (a top border) marks the first command of each group after the first
+      const previous = results[index - 1];
+      if (previous && previous.type === "command" && previous.group !== result.group) {
+        li.classList.add("group-start");
+      }
+
+      const title = document.createElement("span");
+      title.className = "command-title";
+      title.textContent = result.title;
+
+      const group = document.createElement("span");
+      group.className = "command-group";
+      group.textContent = COMMAND_GROUPS[result.group].label;
+
+      li.append(createCommandIcon(result.icon), title, group);
     } else {
       const icon = document.createElement("img");
       icon.width = 16;
@@ -547,6 +635,8 @@ function searchTabs(query) {
     const commandResults = getCommandResults(query).map(cmd => ({
       type: "command",
       title: commandTitle(cmd),
+      group: cmd.group,
+      icon: cmd.icon || COMMAND_GROUPS[cmd.group].icon,
       action: cmd.action
     }));
     return commandResults.length > 0 ? commandResults : [{ type: "noCommands" }];
@@ -748,14 +838,19 @@ function showStatus(message) {
   li.className = "status";
   li.textContent = message;
   resultsList.replaceChildren(li);
+  commandHints.hidden = true;
 }
 
 // -----------
+
+const commandHints = document.getElementById("commandHints");
 
 searchInput.addEventListener("input", () => {
   selectedIndex = 0;
   currentResults = searchTabs(searchInput.value);
   renderResults(currentResults);
+  // The keyboard hints are only shown with the command list
+  commandHints.hidden = !isCommandQuery(searchInput.value);
   ensureSelectionVisible();
 });
 

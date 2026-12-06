@@ -29,6 +29,26 @@
 :root[data-theme="dark"] li.selected {
   background-color: #2a3441;
 }
+
+:root[data-theme="dark"] li.command.group-start,
+:root[data-theme="dark"] .command-hints {
+  border-top-color: #334155;
+}
+
+:root[data-theme="dark"] li.command .command-group,
+:root[data-theme="dark"] .command-hints {
+  color: #cbd5e1;
+}
+
+:root[data-theme="dark"] li.group-sort .command-icon { color: #60a5fa; }
+:root[data-theme="dark"] li.group-close .command-icon { color: #fb923c; }
+:root[data-theme="dark"] li.group-window .command-icon,
+:root[data-theme="dark"] li.group-settings .command-icon { color: #cbd5e1; }
+:root[data-theme="dark"] li.group-copy .command-icon { color: #4ade80; }
+
+:root[data-theme="dark"] .command-hints kbd {
+  background: #1e293b;
+}
 /* End dark theme support */
 
 body {
@@ -113,6 +133,61 @@ li .tab-text {
 li .tab-text span.url {
   font-size: 11px;
   color: gray;
+}
+
+/* Command rows: an icon, the title, and the group name on the right */
+li.command {
+  gap: 10px;
+  padding: 5px 6px;
+}
+
+li.command .command-icon {
+  flex: none;
+}
+
+li.command .command-title {
+  flex: 1;
+}
+
+li.command .command-group {
+  font-size: 11px;
+  color: #4b5563;
+}
+
+/* A divider above the first command of each group after the first */
+li.command.group-start {
+  border-top: 1px solid #e5e7eb;
+  margin-top: 4px;
+  padding-top: 8px;
+}
+
+li.group-sort .command-icon { color: #2563eb; }
+li.group-close .command-icon { color: #c2410c; }
+li.group-window .command-icon,
+li.group-settings .command-icon { color: #4b5563; }
+li.group-copy .command-icon { color: #15803d; }
+
+/* Keyboard hints shown under the command list */
+.command-hints {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-top: 4px;
+  padding: 6px 4px 2px 4px;
+  border-top: 1px solid #e5e7eb;
+  font-size: 11px;
+  color: #4b5563;
+}
+
+.command-hints[hidden] {
+  display: none;
+}
+
+.command-hints kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: #f3f4f6;
+  padding: 1px 5px;
+  border-radius: 4px;
 }
 
 mark {

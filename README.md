@@ -84,7 +84,9 @@ With highlighting turned on in the settings, the text that matches each word of 
 
 ### Commands
 
-Type `>` to see the commands. Keep typing to filter the list. The commands are grouped by type:
+Type `>` to see the commands. Keep typing to filter the list. Each command has an icon for its type and shows its group name on the right, with a line between groups. A row of hints under the list shows the keys: ↑ and ↓ to move, Enter to run the selected command, and Esc to close the popup.
+
+The commands are grouped by type:
 
 - **Sort** the current window's tabs by URL, domain, title or last accessed time.
 - **Close** tabs in the current window:
