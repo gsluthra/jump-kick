@@ -18,6 +18,7 @@ There is no build step and no bundler. The files in `extension/` are loaded by F
 - `preview-popup.js`: Playwright script that screenshots the popup with sample tabs, for visual checks.
 - `test.js`: Selenium integration tests that load the extension into a real Firefox.
 - `zip-package.sh`: builds `jump-kick.zip` for uploading to addons.mozilla.org. It lists every packaged file explicitly, so add new extension files there. The zip is ignored by git: attach builds to GitHub Releases instead of committing them.
+- `RELEASING.md`: the release checklist. Follow it when preparing a new version.
 - `assets/`: source artwork that isn't shipped in the extension.
 - `screenshots/`: images used by `README.md`.
 
