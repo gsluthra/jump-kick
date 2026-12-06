@@ -43,4 +43,5 @@ There is no build step and no bundler. The files in `extension/` are loaded by F
 - Don't add any AI attribution to commits or pull requests. This means no `Co-Authored-By: Claude` trailer, no "Generated with Claude Code" line, and no similar text.
 - Work on a branch, not directly on `main`.
 - Issue titles start with the issue number in brackets, for example `[4] Match highlighting doesn't work on search results`. Create the issue first, then edit the title once the number is known.
+- Add the `in-progress` label to an issue when work on it starts, and remove it when the issue is closed or work on it stops.
 - Every issue has a "Done When" section with a checklist of things that can be verified. Before calling an issue finished, go through each item and confirm it, including a passing test run.
