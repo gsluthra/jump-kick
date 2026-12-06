@@ -281,6 +281,34 @@ async function main() {
       results.error('Search mode defaults to Fuzzy and remembers the choice', e);
     }
 
+    // Hacker News command setting: on by default, and the choice is saved
+    try {
+      await driver.executeScript(() => browser.storage.local.remove('hnSearchEnabled'));
+      await driver.get(optionsUrl);
+      await sleep(1000);
+      const initial = await driver.executeScript(() => document.getElementById('hnSearchToggle')?.checked);
+
+      await driver.executeScript(() => document.getElementById('hnSearchToggle').click());
+      await sleep(300);
+      const saved = await driver.executeScript(async () =>
+        (await browser.storage.local.get('hnSearchEnabled')).hnSearchEnabled);
+
+      await driver.get(optionsUrl);
+      await sleep(1000);
+      const reloaded = await driver.executeScript(() => document.getElementById('hnSearchToggle').checked);
+
+      await driver.executeScript(() => browser.storage.local.remove('hnSearchEnabled'));
+
+      if (initial === true && saved === false && reloaded === false)
+        results.pass('Hacker News command setting is on by default and remembers the choice');
+      else
+        results.fail('Hacker News command setting is on by default and remembers the choice',
+          JSON.stringify({ initial, saved, reloaded }));
+
+    } catch (e) {
+      results.error('Hacker News command setting is on by default and remembers the choice', e);
+    }
+
     // Shortcut display --
     try {
       const shortcut = await driver.executeScript(() =>
@@ -352,8 +380,24 @@ async function main() {
 
     console.log('----- Sort Command Tests -----');
 
-    await driver.get(popupUrl);
-    await sleep(1500);
+    // Loads the popup with a known current tab: an http test page ('page') or the popup's
+    // own tab ('self'), made active before the popup page loads. "Search this page on
+    // Hacker News" is only listed when the current tab is an http or https page.
+    async function loadPopupOver(which) {
+      await driver.get(popupUrl);
+      await sleep(1000);
+      await driver.executeScript(async (which) => {
+        const self = await browser.tabs.getCurrent();
+        const tabs = await browser.tabs.query({ windowId: self.windowId });
+        const target = which === 'self' ? self : tabs.find(t => t.url.startsWith('http://127.0.0.1:8080/'));
+        await browser.tabs.update(target.id, { active: true });
+      }, which);
+      await sleep(300);
+      await driver.navigate().refresh();
+      await sleep(1500);
+    }
+
+    await loadPopupOver('page');
 
     // Returns the titles of command rows and how many result rows are not commands
     async function getCommandRows() {
@@ -386,6 +430,7 @@ async function main() {
       'Copy URL',
       'Copy title and URL',
       'Copy page details as Markdown',
+      'Search this page on Hacker News',
       'Open settings'
     ];
 
@@ -470,6 +515,7 @@ async function main() {
       'Move', 'Move', 'Move',
       'Window', 'Window',
       'Copy', 'Copy', 'Copy',
+      'Discuss',
       'Settings'
     ];
     const EXPECTED_ICONS = [
@@ -478,13 +524,13 @@ async function main() {
       'moveWindow', 'moveWindow', 'moveWindow',
       'popOut', 'fullscreen',
       'copy', 'copy', 'copy',
+      'hackerNews',
       'settings'
     ];
 
     // Every command has an icon for its type and its group name, and no row shows ⚡
     try {
-      await driver.get(popupUrl);
-      await sleep(1500);
+      await loadPopupOver('page');
       await setSearchQuery(driver, '>');
       const rows = await getCommandRowDetails();
 
@@ -507,7 +553,8 @@ async function main() {
     for (const [query, expected] of [
       ['>', [
         'Close duplicate tabs', 'Move tabs to the right to a new window',
-        'Pop out current tab into a new window', 'Copy URL', 'Open settings'
+        'Pop out current tab into a new window', 'Copy URL',
+        'Search this page on Hacker News', 'Open settings'
       ]],
       ['>dom', ['Close tabs from this domain', 'Move tabs from this domain to a new window']],
       ['>window', ['Pop out current tab into a new window']],
@@ -1545,6 +1592,175 @@ async function main() {
 
     } catch (e) {
       results.error('A failed copy shows "Couldn\'t copy to the clipboard"', e);
+    }
+
+    console.log('----- Search This Page on Hacker News -----');
+
+    // discussionSearchUrl() cleans the page URL and builds the Algolia search, or returns
+    // null for pages that aren't http or https. No test loads Hacker News or Algolia.
+    try {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      const cases = [
+        ['https://www.paulgraham.com/greatwork.html', 'paulgraham.com/greatwork.html'],
+        ['http://paulgraham.com/greatwork.html', 'paulgraham.com/greatwork.html'],
+        ['https://WWW.example.com/a', 'example.com/a'],
+        ['https://www2.example.com/a', 'www2.example.com/a'],
+        ['https://www.example.com/post?utm_source=x&id=7#comments', 'example.com/post?id=7'],
+        ['https://example.com/a#intro', 'example.com/a'],
+        ['https://example.com/a?utm_medium=m&UTM_CAMPAIGN=c&utm_content=z', 'example.com/a'],
+        ...['fbclid', 'gclid', 'dclid', 'msclkid', 'mc_cid', 'mc_eid', 'igshid', '_hsenc',
+          '_hsmi', 'ref', 'source', 't', 'list', 'index']
+          .map(p => [`https://example.com/a?${p}=1&keep=2`, 'example.com/a?keep=2']),
+        ['https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42&list=PL1', 'youtube.com/watch?v=dQw4w9WgXcQ'],
+        ['https://www.youtube.com/watch?feature=share&v=dQw4w9WgXcQ&pp=abc', 'youtube.com/watch?v=dQw4w9WgXcQ'],
+        ['https://play.google.com/store/apps/details?id=org.mozilla.firefox&hl=en', 'play.google.com/store/apps/details?id=org.mozilla.firefox&hl=en'],
+        ['https://danluu.com/', 'danluu.com/'],
+        ['https://example.com:8443/a?', 'example.com:8443/a']
+      ];
+      const nullUrls = ['about:blank', 'about:addons', 'file:///Users/me/notes.html',
+        'moz-extension://abc/popup/popup.html', 'view-source:https://example.com/', 'ftp://example.com/a', '', undefined];
+
+      const got = await driver.executeScript((urls, nulls) => ({
+        built: urls.map(u => discussionSearchUrl(u)),
+        nulls: nulls.map(u => discussionSearchUrl(u))
+      }), cases.map(c => c[0]), nullUrls);
+
+      const expected = cases.map(c => 'https://hn.algolia.com/?query=' + encodeURIComponent(c[1]) +
+        '&type=story&dateRange=all&restrictSearchableAttributes=url');
+      const wrong = cases
+        .map((c, i) => ({ url: c[0], got: got.built[i], want: expected[i] }))
+        .filter(r => r.got !== r.want);
+
+      if (wrong.length === 0 && got.nulls.every(v => v === null))
+        results.pass('discussionSearchUrl() cleans the URL and returns null for non-http pages');
+      else
+        results.fail('discussionSearchUrl() cleans the URL and returns null for non-http pages',
+          JSON.stringify({ wrong, nulls: got.nulls }));
+
+    } catch (e) {
+      results.error('discussionSearchUrl() cleans the URL and returns null for non-http pages', e);
+    }
+
+    // The popup is opened as a tab here, so the current tab is the moz-extension: popup
+    // page and the command is hidden
+    for (const query of ['>hn', '>hacker', '>news']) {
+      const name = `"${query}" on a moz-extension: page shows "No matching commands"`;
+      try {
+        await loadPopupOver('self');
+        await setSearchQuery(driver, query);
+        const row = await driver.executeScript(() => {
+          const items = document.querySelectorAll('#results li');
+          return items.length === 1 && items[0].classList.contains('no-commands')
+            ? items[0].textContent.trim() : null;
+        });
+
+        if (row === 'No matching commands') results.pass(name);
+        else results.fail(name, String(row));
+
+      } catch (e) {
+        results.error(name, e);
+      }
+    }
+
+    // Returns the command titles shown for `query`
+    async function commandTitlesFor(query) {
+      await setSearchQuery(driver, query);
+      return driver.executeScript(() =>
+        [...document.querySelectorAll('#results li.command .command-title')].map(el => el.textContent));
+    }
+
+    const HN_TITLE = 'Search this page on Hacker News';
+
+    // Over an http page, the command is found by each keyword and sits after the copy
+    // commands and before "Open settings"
+    try {
+      await loadPopupOver('page');
+      const found = {};
+      for (const q of ['>hn', '>hacker', '>news']) found[q] = await commandTitlesFor(q);
+      const all = await commandTitlesFor('>');
+      const i = all.indexOf(HN_TITLE);
+
+      if (Object.values(found).every(list => list.includes(HN_TITLE)) &&
+          i > 0 && all[i - 1] === 'Copy page details as Markdown' && all[i + 1] === 'Open settings')
+        results.pass('Over an http page, ">hn", ">hacker" and ">news" find the command, listed before "Open settings"');
+      else
+        results.fail('Over an http page, ">hn", ">hacker" and ">news" find the command, listed before "Open settings"',
+          JSON.stringify({ found, all }));
+
+    } catch (e) {
+      results.error('Over an http page, ">hn", ">hacker" and ">news" find the command, listed before "Open settings"', e);
+    }
+
+    // The setting hides the command. hnSearchVisible() is checked directly too, because
+    // the popup tab's own moz-extension: URL would hide the command anyway.
+    try {
+      const direct = await driver.executeScript(() => {
+        const httpTab = { id: 1, index: 0, url: 'https://example.com/post' };
+        return [
+          hnSearchVisible(httpTab, true),
+          hnSearchVisible(httpTab, false),
+          hnSearchVisible({ id: 1, index: 0, url: 'about:blank' }, true),
+          hnSearchVisible(null, true)
+        ];
+      });
+
+      await driver.executeScript(() => browser.storage.local.set({ hnSearchEnabled: false }));
+      await loadPopupOver('page');
+      const whenOff = await commandTitlesFor('>hn');
+
+      await driver.executeScript(() => browser.storage.local.set({ hnSearchEnabled: true }));
+      await loadPopupOver('page');
+      const whenOn = await commandTitlesFor('>hn');
+
+      await driver.executeScript(() => browser.storage.local.remove('hnSearchEnabled'));
+
+      if (JSON.stringify(direct) === JSON.stringify([true, false, false, false]) &&
+          !whenOff.includes(HN_TITLE) && whenOn.includes(HN_TITLE))
+        results.pass('Turning off the Hacker News setting hides the command');
+      else
+        results.fail('Turning off the Hacker News setting hides the command', JSON.stringify({ direct, whenOff, whenOn }));
+
+    } catch (e) {
+      results.error('Turning off the Hacker News setting hides the command', e);
+    }
+
+    // Running the command opens one new active tab after the current tab, opened by it.
+    // browser.tabs.create is replaced with a stub, so nothing is loaded.
+    try {
+      await loadPopupOver('page');
+      const page = await driver.executeScript(async () => {
+        const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+        window.__created = [];
+        browser.tabs.create = async (props) => { window.__created.push(props); return { id: -1 }; };
+        window.close = () => {};
+        return { id: tab.id, index: tab.index, url: tab.url };
+      });
+      await setSearchQuery(driver, '>hacker news');
+      await pressKey(driver, 'Enter');
+      await sleep(500);
+      const calls = await driver.executeScript(() => window.__created);
+
+      // The test pages are served from http://127.0.0.1:8080/, with no parameters or fragment
+      const want = {
+        url: 'https://hn.algolia.com/?query=' + encodeURIComponent(page.url.replace(/^http:\/\//, '')) +
+          '&type=story&dateRange=all&restrictSearchableAttributes=url',
+        index: page.index + 1,
+        active: true,
+        openerTabId: page.id
+      };
+
+      const sameProps = (a, b) => Object.keys(b).length === Object.keys(a).length &&
+        Object.keys(b).every(k => a[k] === b[k]);
+
+      if (page.url.startsWith('http://127.0.0.1:8080/') && calls.length === 1 && sameProps(calls[0], want))
+        results.pass('Running the Hacker News command opens the search in one active tab after the current tab');
+      else
+        results.fail('Running the Hacker News command opens the search in one active tab after the current tab',
+          JSON.stringify({ page, calls, want }));
+
+    } catch (e) {
+      results.error('Running the Hacker News command opens the search in one active tab after the current tab', e);
     }
 
     console.log('----- Pop Out and Full Screen -----');

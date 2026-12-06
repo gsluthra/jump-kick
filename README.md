@@ -23,7 +23,7 @@ Hit a shortcut, type a few letters, and *kick* straight to the tab you want.
   Navigate results with arrow keys and press **Enter** to switch.
 
 - ↕️ **Commands (type `>`)**  
-  Type `>` to list commands: sort the current window's tabs by **URL**, **domain**, **title**, or **last accessed**, close groups of tabs, move groups of tabs to a new window, pop the current tab out into its own window, view it in full screen, copy its URL, or open the settings page. Type more after `>` to filter, for example `>dom`, `>close`, `>move` or `>copy`.
+  Type `>` to list commands: sort the current window's tabs by **URL**, **domain**, **title**, or **last accessed**, close groups of tabs, move groups of tabs to a new window, pop the current tab out into its own window, view it in full screen, copy its URL, search Hacker News for discussions of it, or open the settings page. Type more after `>` to filter, for example `>dom`, `>close`, `>move` or `>copy`.
 
 - 🌓 **Auto Light/Dark Mode**  
   Matches your Firefox theme automatically.
@@ -103,6 +103,7 @@ The commands are grouped by type:
   - **Copy URL** copies the URL.
   - **Copy title and URL** copies the title on one line and the URL on the next.
   - **Copy page details as Markdown** copies a Markdown link on one line, such as `[Page title](https://example.com/page)`.
+- **Search this page on Hacker News** opens a new tab, next to the current one, with a search on [hn.algolia.com](https://hn.algolia.com/) for Hacker News stories submitted with the current page's URL. Filter for it with `>hn`. Before searching, the URL is cleaned up so it matches how it was most likely submitted: the `https://`, a leading `www.`, the part after `#` and tracking parameters such as `utm_source` are removed. On a site's home page the search shows stories from across the whole site. The command is only shown on `http` and `https` pages. Running it sends the page's URL to hn.algolia.com, and you can hide the command in the settings.
 - **Open settings** opens the settings page.
 
 The close and move commands never close or move pinned tabs, and sorting keeps pinned tabs in front of the others.
@@ -119,7 +120,7 @@ If none of your open tabs match, the popup offers to search the web for what you
 
 ### Settings
 
-The settings page shows your keyboard shortcut and lets you choose the search mode (Fuzzy or Exact) and turn match highlighting on or off.
+The settings page shows your keyboard shortcut and lets you choose the search mode (Fuzzy or Exact), turn match highlighting on or off, and hide the "Search this page on Hacker News" command.
 
 ![The settings page](screenshots/3_preferences-screenshot3.jpg)
 
@@ -137,6 +138,7 @@ Available options:
 
 - Search mode: **Fuzzy** (default) or **Exact**
 - Toggle highlighting of matched search characters
+- Show or hide the **Search this page on Hacker News** command (shown by default)
 
 ---
 

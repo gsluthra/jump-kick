@@ -46,6 +46,8 @@
 :root[data-theme="dark"] li.group-window .command-icon,
 :root[data-theme="dark"] li.group-settings .command-icon { color: #cbd5e1; }
 :root[data-theme="dark"] li.group-copy .command-icon { color: #4ade80; }
+:root[data-theme="dark"] li.group-discuss .command-icon { color: #2dd4bf; }
+:root[data-theme="dark"] li .command-icon[data-icon="hackerNews"] { color: #ff8533; }
 
 :root[data-theme="dark"] .command-hints kbd {
   background: #1e293b;
@@ -168,6 +170,8 @@ li.group-move .command-icon { color: #7c3aed; }
 li.group-window .command-icon,
 li.group-settings .command-icon { color: #4b5563; }
 li.group-copy .command-icon { color: #15803d; }
+li.group-discuss .command-icon { color: #0f766e; }
+li .command-icon[data-icon="hackerNews"] { color: #ff6600; } /* Hacker News orange */
 
 /* Keyboard hints shown under the command list */
 .command-hints {
