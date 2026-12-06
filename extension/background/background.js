@@ -10,6 +10,41 @@ browser.runtime.onMessage.addListener((message) => {
   if (message && message.type === "moveTabsToNewWindow") {
     return moveTabsToNewWindow(message.tabIds, message.activeTabId);
   }
+  if (message && message.type === "openAfterConsent") {
+    pendingSearch = { props: message.props, time: Date.now() };
+  }
+  if (message && message.type === "cancelOpenAfterConsent") {
+    pendingSearch = null;
+  }
+});
+
+// "Search this page on Hacker News" sends the page's URL to hn.algolia.com, which needs
+// the user's consent (the optional "browsingActivity" data permission). The first time
+// it runs, the popup asks Firefox for consent and sends the search here, because Firefox
+// can close the popup while its prompt is showing. When consent is given, the search
+// opens, as long as that happens within PENDING_SEARCH_MS of running the command.
+const PENDING_SEARCH_MS = 60 * 1000;
+let pendingSearch = null; // { props for browser.tabs.create, time }
+
+// Returns the waiting search's tab properties, or null if there is none or it's too
+// old, and forgets it either way
+function takePendingSearch(now = Date.now()) {
+  const pending = pendingSearch;
+  pendingSearch = null;
+  return pending && now - pending.time <= PENDING_SEARCH_MS ? pending.props : null;
+}
+
+browser.permissions.onAdded.addListener(async (permissions) => {
+  if (!permissions.data_collection?.includes("browsingActivity")) return;
+
+  const props = takePendingSearch();
+  if (!props) return;
+  try {
+    await browser.tabs.create(props);
+  } catch (e) {
+    // The page's tab may have closed while the prompt was showing
+    await browser.tabs.create({ url: props.url, active: true });
+  }
 });
 
 // Moves the tabs, in the order given, into one new window. `activeTabId`, if set, is

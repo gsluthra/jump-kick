@@ -37,6 +37,9 @@ let currentResults = [];
 let isFullscreen = false; // whether the popup's window was in full screen when it opened
 let currentTab = null; // the tab that was active when the popup opened
 let hnSearchEnabled = true; // the "Show Search this page on Hacker News command" setting
+// Whether the user has let the extension send page URLs: "granted", "needed", or
+// "unsupported" in Firefox versions without built-in data consent
+let hnConsent = "unsupported";
 
 const COMMANDS = [
   {
@@ -345,6 +348,7 @@ async function loadTabs() {
   highlightEnabled = stored.highlightEnabled === true;
   searchMode = stored.searchMode === "exact" ? "exact" : "fuzzy";
   hnSearchEnabled = stored.hnSearchEnabled !== false; // on unless turned off
+  hnConsent = await getDataConsent();
   currentTab = (await getCurrentTab()) || null;
 
   allTabs = await browser.tabs.query({});
@@ -944,6 +948,28 @@ function discussionSearchUrl(url) {
     "&type=story&dateRange=all&restrictSearchableAttributes=url";
 }
 
+// Running "Search this page on Hacker News" sends the page's URL to hn.algolia.com.
+// Firefox counts page URLs as browsing activity, so the manifest lists
+// "browsingActivity" as optional data, and the user is asked for consent the first time
+// they run the command. They can withdraw it later in about:addons.
+const BROWSING_ACTIVITY = { data_collection: ["browsingActivity"] };
+
+async function getDataConsent() {
+  try {
+    return (await browser.permissions.contains(BROWSING_ACTIVITY)) ? "granted" : "needed";
+  } catch {
+    return "unsupported"; // this Firefox doesn't know data_collection
+  }
+}
+
+// Consent can change while the popup is open, for example from another popup's prompt
+browser.permissions.onAdded.addListener(p => {
+  if (p.data_collection?.includes("browsingActivity")) hnConsent = "granted";
+});
+browser.permissions.onRemoved.addListener(p => {
+  if (p.data_collection?.includes("browsingActivity")) hnConsent = "needed";
+});
+
 // Whether to show "Search this page on Hacker News": the setting is on and the current
 // tab's page can be searched for
 function hnSearchVisible(tab, enabled) {
@@ -952,11 +978,27 @@ function hnSearchVisible(tab, enabled) {
 
 // Opens the discussion search for `tab` in a new active tab right after it. The new tab's
 // opener is `tab`, so closing the search goes back to the page.
-async function openDiscussionSearch(tab) {
+//
+// Without consent, it asks Firefox for it first. Firefox only shows the prompt when it is
+// asked during the user's key press or click, so nothing may be awaited before the
+// request, and this function isn't async. Firefox can close the popup while the prompt
+// is showing, which would stop this script, so the background script is given the search
+// and opens it once consent is given.
+function openDiscussionSearch(tab) {
   const url = tab && discussionSearchUrl(tab.url);
   if (!url) return;
 
-  await browser.tabs.create({ url, index: tab.index + 1, active: true, openerTabId: tab.id });
+  const props = { url, index: tab.index + 1, active: true, openerTabId: tab.id };
+  if (hnConsent !== "needed") return browser.tabs.create(props);
+
+  browser.runtime.sendMessage({ type: "openAfterConsent", props });
+  return browser.permissions.request(BROWSING_ACTIVITY).then(
+    granted => { if (!granted) return browser.runtime.sendMessage({ type: "cancelOpenAfterConsent" }); },
+    e => {
+      console.error("Consent request failed", e);
+      return browser.runtime.sendMessage({ type: "cancelOpenAfterConsent" });
+    }
+  );
 }
 
 // A Markdown link to the tab on one line: "[Title](URL)". Line breaks in the title

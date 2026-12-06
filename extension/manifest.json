@@ -43,7 +43,8 @@
     "gecko": {
       "id": "jump-kick@addon",
       "data_collection_permissions": {
-        "required": ["none"]
+        "required": ["none"],
+        "optional": ["browsingActivity"]
       }
     }
   }

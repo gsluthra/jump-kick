@@ -28,6 +28,29 @@ hnSearchToggle.addEventListener("change", async () => {
   await browser.storage.local.set({ hnSearchEnabled: hnSearchToggle.checked });
 });
 
+// Explains whether the user has let the extension send page URLs for the Hacker News
+// command. Firefox counts page URLs as browsing activity and asks for consent the first
+// time the command runs. In Firefox versions without built-in data consent, nothing is shown.
+const hnConsentStatus = document.getElementById("hnConsentStatus");
+
+async function showConsentStatus() {
+  let granted;
+  try {
+    granted = await browser.permissions.contains({ data_collection: ["browsingActivity"] });
+  } catch {
+    hnConsentStatus.hidden = true;
+    return;
+  }
+  hnConsentStatus.textContent = granted
+    ? "You have allowed the extension to send the page URL to hn.algolia.com, the Hacker News search site. This extension doesn't store your data anywhere. You can withdraw this permission in about:addons at any time."
+    : "Firefox counts page URLs as browsing activity, so it will ask for your permission the first time you run the command. You can change your answer later in about:addons, on Jump-Kick's page.";
+  hnConsentStatus.hidden = false;
+}
+
+browser.permissions.onAdded.addListener(showConsentStatus);
+browser.permissions.onRemoved.addListener(showConsentStatus);
+showConsentStatus();
+
 loadSettings();
 
 // Show extension version
