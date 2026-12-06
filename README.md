@@ -23,7 +23,7 @@ Hit a shortcut, type a few letters, and *kick* straight to the tab you want.
   Navigate results with arrow keys and press **Enter** to switch.
 
 - ↕️ **Commands (type `>`)**  
-  Type `>` to list commands: sort the current window's tabs by **URL**, **domain**, **title**, or **last accessed**, close groups of tabs, pop the current tab out into its own window, view it in full screen, copy its URL, or open the settings page. Type more after `>` to filter, for example `>dom`, `>close` or `>copy`.
+  Type `>` to list commands: sort the current window's tabs by **URL**, **domain**, **title**, or **last accessed**, close groups of tabs, move groups of tabs to a new window, pop the current tab out into its own window, view it in full screen, copy its URL, or open the settings page. Type more after `>` to filter, for example `>dom`, `>close`, `>move` or `>copy`.
 
 - 🌓 **Auto Light/Dark Mode**  
   Matches your Firefox theme automatically.
@@ -94,6 +94,9 @@ The commands are grouped by type:
   - **Close tabs from this domain** closes every tab on the current tab's domain, including the current tab.
   - **Close tabs to the right** and **Close tabs to the left** close the tabs on that side of the current tab.
   - **Close other tabs** closes every tab except the current tab.
+- **Move** tabs from the current window into one new window. The moved tabs keep their order. If there is nothing to move, no window is opened.
+  - **Move tabs to the right to a new window** and **Move tabs to the left to a new window** move the tabs on that side of the current tab.
+  - **Move tabs from this domain to a new window** moves every tab on the current tab's domain, including the current tab.
 - **Pop out current tab into a new window** moves the current tab into a window of its own. It does nothing for a pinned tab or for the only tab in a window.
 - **View current tab in full screen** puts the window into full screen, the same as pressing F11. While the window is in full screen, the command is called **Exit full screen** and puts the window back the way it was.
 - **Copy** the current tab's details to the clipboard:
@@ -102,7 +105,7 @@ The commands are grouped by type:
   - **Copy page details as Markdown** copies a Markdown link on one line, such as `[Page title](https://example.com/page)`.
 - **Open settings** opens the settings page.
 
-The close commands never close pinned tabs, and sorting keeps pinned tabs in front of the others.
+The close and move commands never close or move pinned tabs, and sorting keeps pinned tabs in front of the others.
 
 Here, `>sort` shows only the sort commands.
 

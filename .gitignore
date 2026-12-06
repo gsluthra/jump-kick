@@ -5,3 +5,6 @@ node_modules/
 
 # Built extension package (attach builds to GitHub Releases)
 /jump-kick.zip
+
+# Default output of preview-popup.js
+/popup-preview.png

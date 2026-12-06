@@ -4,6 +4,29 @@ browser.commands.onCommand.addListener((command) => {
   }
 });
 
+// The popup's "Move tabs ... to a new window" commands send their tabs here, because
+// the popup closes as soon as the new window takes focus.
+browser.runtime.onMessage.addListener((message) => {
+  if (message && message.type === "moveTabsToNewWindow") {
+    return moveTabsToNewWindow(message.tabIds, message.activeTabId);
+  }
+});
+
+// Moves the tabs, in the order given, into one new window. `activeTabId`, if set, is
+// made the active tab there.
+async function moveTabsToNewWindow(tabIds, activeTabId) {
+  if (!tabIds.length) return;
+
+  const [first, ...rest] = tabIds;
+  const win = await browser.windows.create({ tabId: first });
+  if (rest.length) {
+    await browser.tabs.move(rest, { windowId: win.id, index: -1 });
+  }
+  if (activeTabId) {
+    await browser.tabs.update(activeTabId, { active: true });
+  }
+}
+
 async function updateTooltip() {
   try {
     const commands = await browser.commands.getAll();
