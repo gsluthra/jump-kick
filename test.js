@@ -225,6 +225,53 @@ async function main() {
     const popupUrl = `${extBaseUrl}/popup/popup.html`;
     const optionsUrl = `${extBaseUrl}/options/options.html`;
 
+    console.log('----- Icons -----');
+
+    // The toolbar scales the whole image, so transparent padding makes the icon look
+    // smaller than its neighbours. The artwork should reach (almost) to each edge.
+    try {
+      await driver.get(optionsUrl);
+      await sleep(1000);
+      const icons = await driver.executeScript(async () => {
+        const out = {};
+        for (const size of [16, 32, 48, 96, 128]) {
+          const img = new Image();
+          img.src = `/icons/icon-${size}.png`;
+          await img.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = img.naturalWidth;
+          canvas.height = img.naturalHeight;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+          const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          let minX = width, minY = height, maxX = -1, maxY = -1;
+          for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+              if (data[(y * width + x) * 4 + 3] > 128) {
+                minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+                minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+              }
+            }
+          }
+          out[size] = {
+            width, height,
+            margin: Math.max(minX, minY, width - 1 - maxX, height - 1 - maxY)
+          };
+        }
+        return out;
+      });
+
+      const ok = Object.entries(icons).every(([size, i]) =>
+        i.width === Number(size) && i.height === Number(size) &&
+        i.margin <= Math.max(1, Math.round(Number(size) * 0.03)));
+
+      if (ok) results.pass('Icons fill their canvas without wide transparent padding');
+      else results.fail('Icons fill their canvas without wide transparent padding', JSON.stringify(icons));
+
+    } catch (e) {
+      results.error('Icons fill their canvas without wide transparent padding', e);
+    }
+
     console.log('----- Options Page -----');
 
     await driver.get(optionsUrl);
