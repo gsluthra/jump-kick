@@ -66,7 +66,7 @@ You can change this anytime:
 
 ### Searching your tabs
 
-Type a few letters and matching tabs appear, most recently used first. Press **Enter** to switch to the selected tab, or click the gear in the top right corner to open the settings page.
+Before you type anything, the popup lists the open tabs from all your windows, starting with the tab you're on and then the rest, most recently used first. Type a few letters and only the matching tabs are shown. Press **Enter** to switch to the selected tab, or click the gear in the top right corner to open the settings page.
 
 <img src="screenshots/1_light-theme-screenshot.jpg" alt="Searching tabs in the light theme" width="536">
 
@@ -186,6 +186,8 @@ Jump-Kick:
 3. Click on "Add to Firefox" button.
 4. Select "Pin to toolbar" (so you can always see it).
 5. You should now be able to use the Extension (Cmd+Shift+Space on mac, or Control+Shift+Space on windows).
+
+Jump-Kick works best on Firefox 115 or later. On older versions it still works, but with several windows open the list may not be in the exact order you last used your tabs. The settings page shows a note when this applies.
 
 ### Local Development Install
 

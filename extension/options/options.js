@@ -60,6 +60,15 @@ if (versionEl) {
   versionEl.textContent = manifest.version;
 }
 
+// Firefox versions before 115 have no storage.session, which the extension needs to
+// record when each tab was last used (see background.js). `supported` can be passed in
+// to check how the page looks either way.
+function showOldFirefoxNote(supported = Boolean(browser.storage.session)) {
+  document.getElementById("oldFirefoxNote").hidden = supported;
+}
+
+showOldFirefoxNote();
+
 //To see the current shortcut for opening the tab switcher
 async function loadShortcut() {
   const commands = await browser.commands.getAll();

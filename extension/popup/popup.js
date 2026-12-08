@@ -36,6 +36,8 @@ let selectedIndex = 0;
 let currentResults = [];
 let isFullscreen = false; // whether the popup's window was in full screen when it opened
 let currentTab = null; // the tab that was active when the popup opened
+let lastSeen = {}; // tab id -> the last time the tab was in front, from the background script
+let trackingSince = 0; // when the background script started recording lastSeen
 let hnSearchEnabled = true; // the "Show Search this page on Hacker News command" setting
 // Whether the user has let the extension send page URLs: "granted", "needed", or
 // "unsupported" in Firefox versions without built-in data consent
@@ -68,7 +70,7 @@ const COMMANDS = [
     group: "sort",
     title: "Sort tabs by last accessed",
     keywords: ["sort", "recent"],
-    action: () => sortWindow(byLastAccessed)
+    action: () => sortWindow(byLastUsed)
   },
   {
     id: "close-duplicates",
@@ -368,7 +370,8 @@ async function loadTabs() {
   isFullscreen = (await browser.windows.getCurrent()).state === "fullscreen";
 
   // Sort by most recently used
-  allTabs.sort((a, b) => b.lastAccessed - a.lastAccessed);
+  await loadLastSeen();
+  allTabs.sort(byLastUsed);
 
   searchEntries = allTabs.map(toSearchEntry);
 
@@ -746,8 +749,36 @@ function byTitle(a, b) {
   return (a.title || "").localeCompare(b.title || "");
 }
 
-function byLastAccessed(a, b) {
-  return b.lastAccessed - a.lastAccessed;
+// Most recently used first. See lastUsedTime().
+function byLastUsed(a, b) {
+  const ta = lastUsedTime(a);
+  const tb = lastUsedTime(b);
+  return ta === tb ? 0 : tb > ta ? 1 : -1;
+}
+
+// When a tab was last used, for sorting by recency. The current tab always comes first.
+// Other tabs use the time the background script last saw them in front. A tab without
+// one uses Firefox's lastAccessed, except a tab that is selected in another window:
+// Firefox reports the current time for those, so they get the time the background script
+// started instead, since it hasn't seen them in front.
+function lastUsedTime(tab) {
+  if (currentTab && tab.id === currentTab.id) return Infinity;
+  if (lastSeen[tab.id]) return lastSeen[tab.id];
+  if (tab.active) return trackingSince;
+  return tab.lastAccessed || 0;
+}
+
+// Reads the times the background script recorded for each tab. Firefox versions before
+// 115 have no storage.session, so nothing is recorded and lastAccessed is used alone.
+async function loadLastSeen() {
+  if (!browser.storage.session) return;
+  try {
+    const stored = await browser.storage.session.get(["lastSeen", "trackingSince"]);
+    lastSeen = stored.lastSeen || {};
+    trackingSince = stored.trackingSince || 0;
+  } catch (e) {
+    console.error("Failed to load tab times", e);
+  }
 }
 
 function getDomain(url) {
@@ -762,6 +793,7 @@ function getDomain(url) {
 // Firefox keeps pinned tabs before unpinned ones, so each group is sorted on its own
 // and moved in a single call.
 async function sortWindow(compare, windowId = browser.windows.WINDOW_ID_CURRENT) {
+  await loadLastSeen(); // for byLastUsed
   const tabs = await browser.tabs.query({ windowId });
   const pinned = tabs.filter(t => t.pinned).sort(compare);
   const unpinned = tabs.filter(t => !t.pinned).sort(compare);
