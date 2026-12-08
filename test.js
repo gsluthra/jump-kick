@@ -294,6 +294,27 @@ async function main() {
       results.error('Options page loads correctly', e);
     }
 
+    // The note about Firefox versions before 115 is hidden on a Firefox with
+    // storage.session, and shown when it is missing
+    try {
+      const note = await driver.executeScript(() => {
+        const el = document.getElementById('oldFirefoxNote');
+        const hiddenHere = el.hidden;
+        showOldFirefoxNote(false);
+        const shownWithout = !el.hidden && el.textContent.includes('older than 115');
+        showOldFirefoxNote();
+        return { hiddenHere, shownWithout };
+      });
+
+      if (note.hiddenHere && note.shownWithout)
+        results.pass('Settings page shows the Firefox 115 note only when storage.session is missing');
+      else
+        results.fail('Settings page shows the Firefox 115 note only when storage.session is missing', JSON.stringify(note));
+
+    } catch (e) {
+      results.error('Settings page shows the Firefox 115 note only when storage.session is missing', e);
+    }
+
     // Search mode setting: Fuzzy by default, and the choice is saved
     try {
       await driver.executeScript(() => browser.storage.local.remove('searchMode'));
@@ -1534,6 +1555,91 @@ async function main() {
       } catch (e) {
         results.error(c.name, e);
       }
+    }
+
+    console.log('----- Tab Order Across Windows -----');
+
+    // Firefox reports the current time as lastAccessed for the selected tab of every
+    // window, so the popup orders tabs by the times the background script records.
+    // This uses two windows: A (the popup's own tab, P) and a new window B.
+    //   1. B opens with b1 and b2, then b2 is selected (so b1 was seen before b2)
+    //   2. A gets focus, and a tab "bg" is opened there without selecting it
+    //   3. a1 is opened and selected in A, then P is selected again
+    // With nothing typed, the popup should list P, then a1, bg, b2, b1. "bg" is never
+    // selected, so it has no recorded time and is placed by Firefox's lastAccessed.
+    try {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      const ids = await driver.executeScript(async () => {
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const url = (name) => `http://127.0.0.1:8080/${name}`;
+        const self = await browser.tabs.getCurrent();
+
+        const winB = await browser.windows.create({ url: [url('order-b1'), url('order-b2')] });
+        await wait(1000);
+        const [b1, b2] = await browser.tabs.query({ windowId: winB.id });
+        await browser.tabs.update(b2.id, { active: true });
+        await wait(300);
+
+        await browser.windows.update(self.windowId, { focused: true });
+        await wait(300);
+        const bg = await browser.tabs.create({ windowId: self.windowId, url: url('order-bg'), active: false });
+        await wait(300);
+        const a1 = await browser.tabs.create({ windowId: self.windowId, url: url('order-a1'), active: true });
+        await wait(1000);
+        await browser.tabs.update(self.id, { active: true });
+        await wait(300);
+
+        const selfTitle = (await browser.tabs.get(self.id)).title;
+        return { winB: winB.id, a1: a1.id, bg: bg.id, selfTitle };
+      });
+
+      await driver.navigate().refresh();
+      await sleep(1500);
+      const titles = await getTabRowTitles(driver);
+      await driver.executeScript(async (ids) => {
+        await browser.windows.remove(ids.winB);
+        await browser.tabs.remove([ids.a1, ids.bg]);
+      }, ids);
+
+      const got = titles.filter(t => t.startsWith('order-')).map(t => t.slice('order-'.length)).join(',');
+      const name = 'With several windows open, the current tab comes first and the rest are in the order they were used';
+      if (got === 'a1,bg,b2,b1' && titles[0] === ids.selfTitle) results.pass(name);
+      else results.fail(name, `got ${got}, first row is "${titles[0]}"`);
+
+    } catch (e) {
+      results.error('Tab order across windows', e);
+    }
+
+    // "Sort tabs by last accessed" uses the same times. In a new window, tabs t1, t2, t3
+    // are selected in the order t2, t3, t1, so sorting should give t1, t3, t2.
+    try {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      const sorted = await driver.executeScript(async () => {
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const url = (name) => `http://127.0.0.1:8080/${name}`;
+        const win = await browser.windows.create({ url: [url('t1'), url('t2'), url('t3')] });
+        await wait(1000);
+        const [t1, t2, t3] = await browser.tabs.query({ windowId: win.id });
+        for (const tab of [t2, t3, t1]) {
+          await wait(200);
+          await browser.tabs.update(tab.id, { active: true });
+        }
+        await wait(300);
+
+        await sortWindow(byLastUsed, win.id);
+        const after = (await browser.tabs.query({ windowId: win.id })).map(t => new URL(t.url).pathname.slice(1));
+        await browser.windows.remove(win.id);
+        return after.join(',');
+      });
+
+      const name = 'Sort by last accessed puts the most recently used tabs first';
+      if (sorted === 't1,t3,t2') results.pass(name);
+      else results.fail(name, sorted);
+
+    } catch (e) {
+      results.error('Sort by last accessed puts the most recently used tabs first', e);
     }
 
     console.log('----- Copying -----');

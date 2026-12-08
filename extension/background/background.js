@@ -82,3 +82,95 @@ updateTooltip();
 // Also update if extension is reloaded or browser restarts
 browser.runtime.onInstalled.addListener(updateTooltip);
 browser.runtime.onStartup.addListener(updateTooltip);
+
+// Tab recency
+//
+// Firefox reports the current time as `lastAccessed` for the selected tab of every
+// window, not only for the window in front, so the popup can't tell from it when a tab
+// in another window was last looked at. Instead, this records when each tab was last in
+// front of the user, meaning the selected tab of the focused window. The times are kept
+// in storage.session, where the popup reads them (see lastUsedTime() in popup.js).
+//
+// storage.session needs Firefox 115 or later. On older versions nothing is recorded, and
+// the popup sorts by Firefox's lastAccessed alone. The settings page says so.
+
+let lastSeen = {}; // tab id -> the last time the tab was in front, in ms
+let frontTabId = null; // the tab in front now, or null when no Firefox window has focus
+let focusedWindowId = browser.windows.WINDOW_ID_NONE;
+let trackingSince = Date.now(); // tabs selected before this have no recorded time
+
+function saveLastSeen() {
+  browser.storage.session.set({ lastSeen, trackingSince })
+    .catch(e => console.error("Failed to save tab times", e));
+}
+
+// Records that `tabId` is now in front (null for no tab). The tab that was in front until
+// now gets the current time too, which is the last time it was seen.
+function setFrontTab(tabId) {
+  const now = Date.now();
+  if (frontTabId !== null) lastSeen[frontTabId] = now;
+  if (tabId !== null) lastSeen[tabId] = now;
+  frontTabId = tabId;
+  saveLastSeen();
+}
+
+// Makes the selected tab of the given window the tab in front
+async function frontTabFromWindow(windowId) {
+  const [tab] = await browser.tabs.query({ windowId, active: true });
+  // Focus may have moved again while the query ran
+  if (focusedWindowId !== windowId) return;
+  setFrontTab(tab ? tab.id : null);
+}
+
+function startTabTracking() {
+  browser.tabs.onActivated.addListener(({ tabId, windowId }) => {
+    // A tab selected in a window that isn't focused isn't seen yet. It is recorded when
+    // its window gets focus.
+    if (windowId === focusedWindowId) setFrontTab(tabId);
+  });
+
+  browser.windows.onFocusChanged.addListener((windowId) => {
+    focusedWindowId = windowId;
+    if (windowId === browser.windows.WINDOW_ID_NONE) setFrontTab(null);
+    else frontTabFromWindow(windowId);
+  });
+
+  browser.tabs.onRemoved.addListener((tabId) => {
+    delete lastSeen[tabId];
+    if (frontTabId === tabId) frontTabId = null;
+    saveLastSeen();
+  });
+
+  browser.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
+    if (removedTabId in lastSeen) lastSeen[addedTabId] = lastSeen[removedTabId];
+    delete lastSeen[removedTabId];
+    if (frontTabId === removedTabId) frontTabId = addedTabId;
+    saveLastSeen();
+  });
+
+  initTabTracking();
+}
+
+// Picks up the times saved before the background script last stopped, if any, and the
+// tab that is in front now
+async function initTabTracking() {
+  try {
+    const stored = await browser.storage.session.get(["lastSeen", "trackingSince"]);
+    if (stored.lastSeen) lastSeen = { ...stored.lastSeen, ...lastSeen };
+    if (stored.trackingSince) trackingSince = stored.trackingSince;
+  } catch (e) {
+    console.error("Failed to load tab times", e);
+  }
+
+  // An event that arrived while loading already knows which window has focus
+  if (focusedWindowId !== browser.windows.WINDOW_ID_NONE) return;
+  const win = await browser.windows.getLastFocused();
+  if (win.focused && focusedWindowId === browser.windows.WINDOW_ID_NONE) {
+    focusedWindowId = win.id;
+    await frontTabFromWindow(win.id);
+  } else {
+    saveLastSeen();
+  }
+}
+
+if (browser.storage.session) startTabTracking();
