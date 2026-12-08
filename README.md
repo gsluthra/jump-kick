@@ -66,7 +66,7 @@ You can change this anytime:
 
 ### Searching your tabs
 
-Before you type anything, the popup lists the open tabs from all your windows, starting with the tab you're on and then the rest, most recently used first. Type a few letters and only the matching tabs are shown. Press **Enter** to switch to the selected tab, or click the gear in the top right corner to open the settings page.
+Before you type anything, the popup lists the open tabs from all your windows (or only the current window, if you choose that in the settings), starting with the tab you're on and then the rest, most recently used first. Type a few letters and only the matching tabs are shown. Press **Enter** to switch to the selected tab, or click the gear in the top right corner to open the settings page.
 
 <img src="screenshots/1_light-theme-screenshot.jpg" alt="Searching tabs in the light theme" width="536">
 
@@ -133,7 +133,7 @@ If none of your open tabs match, the popup offers to search the web for what you
 
 ### Settings
 
-The settings page shows your keyboard shortcut and lets you choose the search mode (Fuzzy or Exact), turn match highlighting on or off, and hide the "Search this page on Hacker News" command.
+The settings page shows your keyboard shortcut and lets you choose the search mode (Fuzzy or Exact), choose whether the popup shows tabs from all windows or only the current one, turn match highlighting on or off, and hide the "Search this page on Hacker News" command.
 
 <img src="screenshots/3_preferences-screenshot3.jpg" alt="The settings page" width="536">
 
@@ -150,6 +150,7 @@ Open the settings page in any of these ways:
 Available options:
 
 - Search mode: **Fuzzy** (default) or **Exact**
+- Tabs to show: **All windows** (default) or **Current window only**. With **Current window only**, the popup lists and searches only the tabs of the window you opened it from. Commands such as sort, close, move and reload always act on the current window either way.
 - Toggle highlighting of matched search characters
 - Show or hide the **Search this page on Hacker News** command (shown by default)
 

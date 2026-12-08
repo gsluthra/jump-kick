@@ -61,6 +61,35 @@
 
         <hr class="divider">
 
+        <div class="setting-group">
+            <div class="setting-title">Tabs to show</div>
+            <div class="setting-desc">
+                Chooses which tabs the popup lists and searches. Commands such as sort, close, move and reload always act on the current window.
+            </div>
+
+            <label class="setting option">
+                <input type="radio" name="tabScope" id="tabScopeAll" value="all">
+                <div>
+                <div class="setting-title">All windows</div>
+                <div class="setting-desc">
+                    Lists the open tabs from every Firefox window.
+                </div>
+                </div>
+            </label>
+
+            <label class="setting option">
+                <input type="radio" name="tabScope" id="tabScopeCurrent" value="currentWindow">
+                <div>
+                <div class="setting-title">Current window only</div>
+                <div class="setting-desc">
+                    Lists only the tabs of the window you opened the popup from.
+                </div>
+                </div>
+            </label>
+        </div>
+
+        <hr class="divider">
+
         <label class="setting">
             <input type="checkbox" id="highlightToggle">
             <div>
