@@ -359,14 +359,16 @@ themeQuery.addEventListener("change", applyTheme);
 
 
 async function loadTabs() {
-  const stored = await browser.storage.local.get(["highlightEnabled", "searchMode", "hnSearchEnabled"]);
+  const stored = await browser.storage.local.get(["highlightEnabled", "searchMode", "hnSearchEnabled", "tabScope"]);
   highlightEnabled = stored.highlightEnabled === true;
   searchMode = stored.searchMode === "exact" ? "exact" : "fuzzy";
   hnSearchEnabled = stored.hnSearchEnabled !== false; // on unless turned off
   hnConsent = await getDataConsent();
   currentTab = (await getCurrentTab()) || null;
 
-  allTabs = await browser.tabs.query({});
+  // "currentWindow" lists only the tabs of the window the popup was opened from
+  allTabs = await browser.tabs.query(
+    stored.tabScope === "currentWindow" ? { windowId: browser.windows.WINDOW_ID_CURRENT } : {});
   isFullscreen = (await browser.windows.getCurrent()).state === "fullscreen";
 
   // Sort by most recently used

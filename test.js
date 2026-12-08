@@ -352,6 +352,45 @@ async function main() {
       results.error('Search mode defaults to Fuzzy and remembers the choice', e);
     }
 
+    // Tabs to show setting: All windows by default, and the choice is saved
+    try {
+      await driver.executeScript(() => browser.storage.local.remove('tabScope'));
+      await driver.get(optionsUrl);
+      await sleep(1000);
+      const initial = await driver.executeScript(() => ({
+        all: document.getElementById('tabScopeAll')?.checked,
+        current: document.getElementById('tabScopeCurrent')?.checked
+      }));
+
+      await driver.executeScript(() => document.getElementById('tabScopeCurrent').click());
+      await sleep(300);
+      const saved = await driver.executeScript(async () =>
+        (await browser.storage.local.get('tabScope')).tabScope);
+
+      await driver.get(optionsUrl);
+      await sleep(1000);
+      const reloaded = await driver.executeScript(() => ({
+        all: document.getElementById('tabScopeAll').checked,
+        current: document.getElementById('tabScopeCurrent').checked
+      }));
+
+      await driver.executeScript(() => document.getElementById('tabScopeAll').click());
+      await sleep(300);
+      const restored = await driver.executeScript(async () =>
+        (await browser.storage.local.get('tabScope')).tabScope);
+      await driver.executeScript(() => browser.storage.local.remove('tabScope'));
+
+      const name = 'Tabs to show defaults to All windows and remembers the choice';
+      if (initial.all === true && initial.current === false && saved === 'currentWindow' &&
+          reloaded.all === false && reloaded.current === true && restored === 'all')
+        results.pass(name);
+      else
+        results.fail(name, JSON.stringify({ initial, saved, reloaded, restored }));
+
+    } catch (e) {
+      results.error('Tabs to show defaults to All windows and remembers the choice', e);
+    }
+
     // Hacker News command setting: on by default, and the choice is saved
     try {
       await driver.executeScript(() => browser.storage.local.remove('hnSearchEnabled'));
@@ -1609,6 +1648,58 @@ async function main() {
 
     } catch (e) {
       results.error('Tab order across windows', e);
+    }
+
+    // Tabs to show setting in the popup. A new window holds "scope-other". The popup's
+    // own window gets "scope-here". With no setting (the default) and with "all", both
+    // are listed. With "currentWindow", only "scope-here" is listed and found by search.
+    try {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      const ids = await driver.executeScript(async () => {
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const url = (name) => `http://127.0.0.1:8080/${name}`;
+        const self = await browser.tabs.getCurrent();
+        const other = await browser.windows.create({ url: url('scope-other') });
+        await wait(1000);
+        await browser.windows.update(self.windowId, { focused: true });
+        const here = await browser.tabs.create({ windowId: self.windowId, url: url('scope-here'), active: false });
+        await wait(1000);
+        return { other: other.id, here: here.id };
+      });
+
+      const scopeTitles = async (settings) => {
+        await driver.executeScript(() => browser.storage.local.remove('tabScope'));
+        await loadPopupWithSettings(driver, popupUrl, settings);
+        const listed = (await getTabRowTitles(driver)).filter(t => t.startsWith('scope-')).sort().join(',');
+        await setSearchQuery(driver, 'scope');
+        const found = (await getTabRowTitles(driver)).filter(t => t.startsWith('scope-')).sort().join(',');
+        return { listed, found };
+      };
+
+      const byDefault = await scopeTitles({});
+      const all = await scopeTitles({ tabScope: 'all' });
+      const current = await scopeTitles({ tabScope: 'currentWindow' });
+
+      await driver.executeScript(async (ids) => {
+        await browser.storage.local.remove('tabScope');
+        await browser.windows.remove(ids.other);
+        await browser.tabs.remove(ids.here);
+      }, ids);
+
+      const both = 'scope-here,scope-other';
+      const checks = [
+        ['By default the popup lists and searches tabs from every window', byDefault, both],
+        ['With "All windows" the popup lists and searches tabs from every window', all, both],
+        ['With "Current window only" the popup lists and searches only the current window\'s tabs', current, 'scope-here'],
+      ];
+      for (const [name, got, want] of checks) {
+        if (got.listed === want && got.found === want) results.pass(name);
+        else results.fail(name, JSON.stringify(got));
+      }
+
+    } catch (e) {
+      results.error('Tabs to show setting in the popup', e);
     }
 
     // "Sort tabs by last accessed" uses the same times. In a new window, tabs t1, t2, t3

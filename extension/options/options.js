@@ -2,16 +2,26 @@ const toggle = document.getElementById("highlightToggle");
 const hnSearchToggle = document.getElementById("hnSearchToggle");
 
 const searchModeInputs = document.querySelectorAll('input[name="searchMode"]');
+const tabScopeInputs = document.querySelectorAll('input[name="tabScope"]');
 
 // Load settings
 async function loadSettings() {
-  const stored = await browser.storage.local.get(["highlightEnabled", "searchMode", "hnSearchEnabled"]);
+  const stored = await browser.storage.local.get(["highlightEnabled", "searchMode", "hnSearchEnabled", "tabScope"]);
   toggle.checked = stored.highlightEnabled || false;
   hnSearchToggle.checked = stored.hnSearchEnabled !== false; // on unless turned off
 
   const mode = stored.searchMode === "exact" ? "exact" : "fuzzy";
   searchModeInputs.forEach(input => { input.checked = input.value === mode; });
+
+  const scope = stored.tabScope === "currentWindow" ? "currentWindow" : "all";
+  tabScopeInputs.forEach(input => { input.checked = input.value === scope; });
 }
+
+tabScopeInputs.forEach(input => {
+  input.addEventListener("change", async () => {
+    if (input.checked) await browser.storage.local.set({ tabScope: input.value });
+  });
+});
 
 searchModeInputs.forEach(input => {
   input.addEventListener("change", async () => {
