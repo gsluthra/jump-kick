@@ -53,6 +53,10 @@
 :root[data-theme="dark"] .command-hints kbd {
   background: #1e293b;
 }
+:root[data-theme="dark"] li.command.unavailable {
+  color: #94a3b8;
+}
+
 /* End dark theme support */
 
 body {
@@ -156,6 +160,26 @@ li.command .command-title {
 li.command .command-group {
   font-size: 11px;
   color: #4b5563;
+}
+
+/* A command that can't run on the current page: greyed out, with the reason under the title */
+li.command.unavailable {
+  cursor: default;
+  color: #6b7280;
+}
+
+li.command.unavailable .command-icon {
+  opacity: 0.5;
+}
+
+li.command .command-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+li.command .command-reason {
+  font-size: 11px;
 }
 
 /* A divider above the first command of each group after the first */

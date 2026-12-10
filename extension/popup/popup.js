@@ -178,7 +178,8 @@ const COMMANDS = [
     icon: "hackerNews",
     title: "Search this page on Hacker News",
     keywords: ["hn", "hacker", "news"],
-    visible: () => hnSearchVisible(currentTab, hnSearchEnabled),
+    visible: () => hnSearchEnabled,
+    unavailable: () => hnSearchUnavailable(currentTab),
     action: () => openDiscussionSearch(currentTab)
   },
   {
@@ -288,10 +289,36 @@ function commandTitle(cmd) {
   return typeof cmd.title === "function" ? cmd.title() : cmd.title;
 }
 
-// A command can have a `visible` function when it only makes sense for some pages.
-// Commands without one are always shown.
+// A command can have a `visible` function when a setting can hide it. Commands without
+// one are always shown.
 function isCommandVisible(cmd) {
   return typeof cmd.visible !== "function" || cmd.visible();
+}
+
+// A command can have an `unavailable` function that returns why it can't run on the
+// current page, or null when it can. An unavailable command is listed greyed out with
+// the reason, and can't be selected or run.
+function commandUnavailableReason(cmd) {
+  return typeof cmd.unavailable === "function" ? cmd.unavailable() : null;
+}
+
+// Whether a result row can be selected with the arrow keys and run with Enter or a click
+function isSelectable(result) {
+  return Boolean(result) && !result.unavailableReason;
+}
+
+// The index of the first row that can be selected, or -1 if there is none
+function firstSelectableIndex(results) {
+  return results.findIndex(isSelectable);
+}
+
+// The index of the next row in `step` direction (1 or -1) that can be selected, or
+// `from` itself when there is none
+function nextSelectableIndex(results, from, step) {
+  for (let i = from + step; i >= 0 && i < results.length; i += step) {
+    if (isSelectable(results[i])) return i;
+  }
+  return from;
 }
 
 // Returns the visible commands matching the text after the prefix. An empty filter matches all.
@@ -599,7 +626,7 @@ function renderHighlighted(el, text, matches, key) {
 }
 
 async function activateResult(result) {
-  if (result.type === "noCommands") return;
+  if (!isSelectable(result) || result.type === "noCommands") return;
 
   if (result.type === "command" && typeof result.action === "function") {
     if ((await result.action()) !== KEEP_OPEN) window.close();
@@ -662,7 +689,19 @@ function renderResults(results) {
       group.className = "command-group";
       group.textContent = COMMAND_GROUPS[result.group].label;
 
-      li.append(createCommandIcon(result.icon), title, group);
+      if (result.unavailableReason) {
+        li.classList.add("unavailable");
+        li.setAttribute("aria-disabled", "true");
+        const reason = document.createElement("span");
+        reason.className = "command-reason";
+        reason.textContent = result.unavailableReason;
+        const text = document.createElement("div");
+        text.className = "command-text";
+        text.append(title, reason);
+        li.append(createCommandIcon(result.icon), text, group);
+      } else {
+        li.append(createCommandIcon(result.icon), title, group);
+      }
     } else {
       const icon = document.createElement("img");
       icon.width = 16;
@@ -713,6 +752,7 @@ function searchTabs(query) {
       title: commandTitle(cmd),
       group: cmd.group,
       icon: cmd.icon || COMMAND_GROUPS[cmd.group].icon,
+      unavailableReason: commandUnavailableReason(cmd),
       action: cmd.action
     }));
     return commandResults.length > 0 ? commandResults : [{ type: "noCommands" }];
@@ -1059,10 +1099,10 @@ browser.permissions.onRemoved.addListener(p => {
   if (p.data_collection?.includes("browsingActivity")) hnConsent = "needed";
 });
 
-// Whether to show "Search this page on Hacker News": the setting is on and the current
-// tab's page can be searched for
-function hnSearchVisible(tab, enabled) {
-  return enabled && Boolean(tab) && discussionSearchUrl(tab.url) !== null;
+// Why "Search this page on Hacker News" can't run on `tab`, or null when it can. Only
+// http and https pages can be searched for.
+function hnSearchUnavailable(tab) {
+  return tab && discussionSearchUrl(tab.url) !== null ? null : "Only works on web pages";
 }
 
 // Opens the discussion search for `tab` in a new active tab right after it. The new tab's
@@ -1112,8 +1152,8 @@ function showConfirmation(choices) {
 
 // Shows the results for what is in the search box
 function showSearchResults() {
-  selectedIndex = 0;
   currentResults = searchTabs(searchInput.value);
+  selectedIndex = firstSelectableIndex(currentResults);
   renderResults(currentResults);
   // The keyboard hints are only shown with the command list
   commandHints.hidden = !isCommandQuery(searchInput.value);
@@ -1140,18 +1180,18 @@ searchInput.addEventListener("keydown", (e) => {
   if (e.key === "ArrowDown") {
     e.preventDefault();
 
-    selectedIndex = Math.min(selectedIndex + 1, currentResults.length - 1);
+    selectedIndex = nextSelectableIndex(currentResults, selectedIndex, 1);
     renderResults(currentResults);
     ensureSelectionVisible();
 
   } else if (e.key === "ArrowUp") {
     e.preventDefault();
     
-    selectedIndex = Math.max(selectedIndex - 1, 0);
+    selectedIndex = nextSelectableIndex(currentResults, selectedIndex, -1);
     renderResults(currentResults);
     ensureSelectionVisible();
 
-  } else if (e.key === "Enter" && currentResults.length > 0) {
+  } else if (e.key === "Enter" && isSelectable(currentResults[selectedIndex])) {
     e.preventDefault();
     
     activateResult(currentResults[selectedIndex]);

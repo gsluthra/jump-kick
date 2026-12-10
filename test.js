@@ -1895,24 +1895,113 @@ async function main() {
     }
 
     // The popup is opened as a tab here, so the current tab is the moz-extension: popup
-    // page and the command is hidden
+    // page, which can't be searched for. The command is still found, greyed out with the
+    // reason, and no row is selected.
     for (const query of ['>hn', '>hacker', '>news']) {
-      const name = `"${query}" on a moz-extension: page shows "No matching commands"`;
+      const name = `"${query}" on a moz-extension: page shows the command greyed out with the reason`;
       try {
         await loadPopupOver('self');
         await setSearchQuery(driver, query);
-        const row = await driver.executeScript(() => {
-          const items = document.querySelectorAll('#results li');
-          return items.length === 1 && items[0].classList.contains('no-commands')
-            ? items[0].textContent.trim() : null;
-        });
+        const rows = await driver.executeScript(() =>
+          Array.from(document.querySelectorAll('#results li')).map(li => ({
+            title: li.querySelector('.command-title')?.textContent,
+            reason: li.querySelector('.command-reason')?.textContent,
+            unavailable: li.classList.contains('unavailable'),
+            selected: li.classList.contains('selected')
+          })));
 
-        if (row === 'No matching commands') results.pass(name);
-        else results.fail(name, String(row));
+        if (rows.length === 1 && rows[0].title === 'Search this page on Hacker News' &&
+            rows[0].reason === 'Only works on web pages' && rows[0].unavailable && !rows[0].selected)
+          results.pass(name);
+        else
+          results.fail(name, JSON.stringify(rows));
 
       } catch (e) {
         results.error(name, e);
       }
+    }
+
+    // On such a page, Enter, the arrow keys and a click can't select or run the
+    // greyed-out command
+    try {
+      await loadPopupOver('self');
+      await driver.executeScript(() => {
+        window.__hnRuns = 0;
+        window.openDiscussionSearch = () => { window.__hnRuns++; };
+        window.__closed = false;
+        window.close = () => { window.__closed = true; };
+      });
+      await setSearchQuery(driver, '>hn');
+      await driver.findElement(By.id('search')).sendKeys(Key.ENTER);
+      await pressKey(driver, 'ArrowDown');
+      await pressKey(driver, 'ArrowUp');
+      const selected = await getSelectedIndex(driver);
+      await driver.executeScript(() => document.querySelector('#results li.unavailable').click());
+      await sleep(300);
+      const r = await driver.executeScript(() => ({ runs: window.__hnRuns, closed: window.__closed }));
+
+      const name = 'The greyed-out Hacker News command can\'t be selected or run';
+      if (r.runs === 0 && !r.closed && selected === -1) results.pass(name);
+      else results.fail(name, JSON.stringify({ ...r, selected }));
+
+    } catch (e) {
+      results.error('The greyed-out Hacker News command can\'t be selected or run', e);
+    }
+
+    // In the full list on such a page, the command is listed greyed out in its place and
+    // the arrow keys skip over it
+    try {
+      await loadPopupOver('self');
+      await setSearchQuery(driver, '>');
+      const rows = await driver.executeScript(() =>
+        Array.from(document.querySelectorAll('#results li.command')).map(li => ({
+          title: li.querySelector('.command-title').textContent,
+          unavailable: li.classList.contains('unavailable')
+        })));
+      const titles = rows.map(r => r.title);
+      const greyed = rows.filter(r => r.unavailable).map(r => r.title);
+
+      const before = titles.indexOf('Copy page details as Markdown');
+      for (let i = 0; i < before; i++) await pressKey(driver, 'ArrowDown');
+      const startTitle = await driver.executeScript(() =>
+        document.querySelector('#results li.selected .command-title')?.textContent);
+      await pressKey(driver, 'ArrowDown');
+      const down = await driver.executeScript(() =>
+        document.querySelector('#results li.selected .command-title')?.textContent);
+      await pressKey(driver, 'ArrowUp');
+      const up = await driver.executeScript(() =>
+        document.querySelector('#results li.selected .command-title')?.textContent);
+
+      const name = 'On a page that can\'t be searched for, ">" lists the Hacker News command greyed out and the arrow keys skip it';
+      if (JSON.stringify(titles) === JSON.stringify(ALL_COMMANDS) &&
+          JSON.stringify(greyed) === JSON.stringify(['Search this page on Hacker News']) &&
+          startTitle === 'Copy page details as Markdown' && down === 'Open settings' &&
+          up === 'Copy page details as Markdown')
+        results.pass(name);
+      else
+        results.fail(name, JSON.stringify({ titles, greyed, startTitle, down, up }));
+
+    } catch (e) {
+      results.error('On a page that can\'t be searched for, ">" lists the Hacker News command greyed out', e);
+    }
+
+    // With the setting off, the command is hidden on such a page too
+    try {
+      await driver.executeScript(() => browser.storage.local.set({ hnSearchEnabled: false }));
+      await loadPopupOver('self');
+      await setSearchQuery(driver, '>hn');
+      const onlyNoCommands = await driver.executeScript(() => {
+        const items = document.querySelectorAll('#results li');
+        return items.length === 1 && items[0].classList.contains('no-commands');
+      });
+      await driver.executeScript(() => browser.storage.local.remove('hnSearchEnabled'));
+
+      const name = 'With the setting off, the Hacker News command is hidden on a page that can\'t be searched for';
+      if (onlyNoCommands) results.pass(name);
+      else results.fail(name, 'the command was listed');
+
+    } catch (e) {
+      results.error('With the setting off, the Hacker News command is hidden on a page that can\'t be searched for', e);
     }
 
     // Returns the command titles shown for `query`
@@ -1924,16 +2013,17 @@ async function main() {
 
     const HN_TITLE = 'Search this page on Hacker News';
 
-    // Over an http page, the command is found by each keyword and sits after the copy
-    // commands and before "Open settings"
+    // Over an http page, the command is found by each keyword, isn't greyed out, and
+    // sits after the copy commands and before "Open settings"
     try {
       await loadPopupOver('page');
       const found = {};
       for (const q of ['>hn', '>hacker', '>news']) found[q] = await commandTitlesFor(q);
       const all = await commandTitlesFor('>');
       const i = all.indexOf(HN_TITLE);
+      const greyed = await driver.executeScript(() => document.querySelectorAll('#results li.unavailable').length);
 
-      if (Object.values(found).every(list => list.includes(HN_TITLE)) &&
+      if (Object.values(found).every(list => list.includes(HN_TITLE)) && greyed === 0 &&
           i > 0 && all[i - 1] === 'Copy page details as Markdown' && all[i + 1] === 'Open settings')
         results.pass('Over an http page, ">hn", ">hacker" and ">news" find the command, listed before "Open settings"');
       else
@@ -1944,18 +2034,15 @@ async function main() {
       results.error('Over an http page, ">hn", ">hacker" and ">news" find the command, listed before "Open settings"', e);
     }
 
-    // The setting hides the command. hnSearchVisible() is checked directly too, because
-    // the popup tab's own moz-extension: URL would hide the command anyway.
+    // The setting hides the command. hnSearchUnavailable() is checked directly too: it
+    // gives a reason only for pages that aren't http or https.
     try {
-      const direct = await driver.executeScript(() => {
-        const httpTab = { id: 1, index: 0, url: 'https://example.com/post' };
-        return [
-          hnSearchVisible(httpTab, true),
-          hnSearchVisible(httpTab, false),
-          hnSearchVisible({ id: 1, index: 0, url: 'about:blank' }, true),
-          hnSearchVisible(null, true)
-        ];
-      });
+      const direct = await driver.executeScript(() => [
+        hnSearchUnavailable({ id: 1, index: 0, url: 'https://example.com/post' }),
+        hnSearchUnavailable({ id: 1, index: 0, url: 'http://example.com/post' }),
+        hnSearchUnavailable({ id: 1, index: 0, url: 'about:blank' }),
+        hnSearchUnavailable(null)
+      ]);
 
       await driver.executeScript(() => browser.storage.local.set({ hnSearchEnabled: false }));
       await loadPopupOver('page');
@@ -1967,7 +2054,7 @@ async function main() {
 
       await driver.executeScript(() => browser.storage.local.remove('hnSearchEnabled'));
 
-      if (JSON.stringify(direct) === JSON.stringify([true, false, false, false]) &&
+      if (JSON.stringify(direct) === JSON.stringify([null, null, 'Only works on web pages', 'Only works on web pages']) &&
           !whenOff.includes(HN_TITLE) && whenOn.includes(HN_TITLE))
         results.pass('Turning off the Hacker News setting hides the command');
       else
