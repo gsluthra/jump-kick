@@ -104,7 +104,7 @@ The commands are grouped by type:
   - **Copy URL** copies the URL.
   - **Copy title and URL** copies the title on one line and the URL on the next.
   - **Copy page details as Markdown** copies a Markdown link on one line, such as `[Page title](https://example.com/page)`.
-- **Search this page on Hacker News** opens a new tab, next to the current one, with a search on [hn.algolia.com](https://hn.algolia.com/) for Hacker News stories submitted with the current page's URL. Filter for it with `>hn`. Before searching, the URL is cleaned up so it matches how it was most likely submitted: the `https://`, a leading `www.`, the part after `#` and tracking parameters such as `utm_source` are removed. On a site's home page the search shows stories from across the whole site. The command is only shown on `http` and `https` pages, and you can hide it in the settings.
+- **Search this page on Hacker News** opens a new tab, next to the current one, with a search on [hn.algolia.com](https://hn.algolia.com/) for Hacker News stories submitted with the current page's URL. Filter for it with `>hn`. Before searching, the URL is cleaned up so it matches how it was most likely submitted: the `https://`, a leading `www.`, the part after `#` and tracking parameters such as `utm_source` are removed. On a site's home page the search shows stories from across the whole site. The command only works on `http` and `https` pages. On other pages, such as a new tab or an `about:` page, it is shown greyed out with the note "Only works on web pages", and it can't be selected. You can hide it completely in the settings.
 - **Open settings** opens the settings page.
 
 #### Why Firefox asks for permission before the Hacker News search
