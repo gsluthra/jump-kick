@@ -10,6 +10,9 @@ browser.runtime.onMessage.addListener((message) => {
   if (message && message.type === "moveTabsToNewWindow") {
     return moveTabsToNewWindow(message.tabIds, message.activeTabId);
   }
+  if (message && message.type === "mergeIntoWindow") {
+    return mergeIntoWindow(message.windowId, message.pinnedTabIds, message.tabIds, message.activeTabId);
+  }
   if (message && message.type === "openAfterConsent") {
     pendingSearch = { props: message.props, time: Date.now() };
   }
@@ -56,6 +59,25 @@ async function moveTabsToNewWindow(tabIds, activeTabId) {
   const win = await browser.windows.create({ tabId: first });
   if (rest.length) {
     await browser.tabs.move(rest, { windowId: win.id, index: -1 });
+  }
+  if (activeTabId) {
+    await browser.tabs.update(activeTabId, { active: true });
+  }
+}
+
+// Moves tabs from other windows into `windowId`, for the popup's "Merge all windows
+// into this one". `pinnedTabIds` go after the window's own pinned tabs and stay pinned,
+// and `tabIds` go at the end, each in the order given. `activeTabId`, if set, is made
+// the active tab again afterwards.
+async function mergeIntoWindow(windowId, pinnedTabIds, tabIds, activeTabId) {
+  if (pinnedTabIds.length) {
+    const pinnedCount = (await browser.tabs.query({ windowId, pinned: true })).length;
+    await browser.tabs.move(pinnedTabIds, { windowId, index: pinnedCount });
+    // Firefox may unpin a tab that moves to another window, so pin them again
+    await Promise.all(pinnedTabIds.map(id => browser.tabs.update(id, { pinned: true })));
+  }
+  if (tabIds.length) {
+    await browser.tabs.move(tabIds, { windowId, index: -1 });
   }
   if (activeTabId) {
     await browser.tabs.update(activeTabId, { active: true });

@@ -36,6 +36,7 @@ let selectedIndex = 0;
 let currentResults = [];
 let isFullscreen = false; // whether the popup's window was in full screen when it opened
 let currentTab = null; // the tab that was active when the popup opened
+let otherWindowCount = 0; // other windows that "Merge all windows" can take tabs from
 let lastSeen = {}; // tab id -> the last time the tab was in front, from the background script
 let trackingSince = 0; // when the background script started recording lastSeen
 let hnSearchEnabled = true; // the "Show Search this page on Hacker News command" setting
@@ -127,6 +128,14 @@ const COMMANDS = [
     title: "Move tabs from this domain to a new window",
     keywords: ["move", "domain", "site", "window", "split"],
     action: () => moveTabsToNewWindow(sameDomainTabs)
+  },
+  {
+    id: "merge-windows",
+    group: "move",
+    title: "Merge all windows into this one",
+    keywords: ["merge", "windows", "combine", "join", "gather", "move"],
+    unavailable: () => (otherWindowCount > 0 ? null : "Only one window is open"),
+    action: () => mergeAllWindows()
   },
   {
     id: "reload-all",
@@ -408,6 +417,7 @@ async function loadTabs() {
   allTabs = await browser.tabs.query(
     stored.tabScope === "currentWindow" ? { windowId: browser.windows.WINDOW_ID_CURRENT } : {});
   isFullscreen = (await browser.windows.getCurrent()).state === "fullscreen";
+  otherWindowCount = (await windowsToMerge()).length;
 
   // Sort by most recently used
   await loadLastSeen();
@@ -901,6 +911,47 @@ async function moveTabsToNewWindow(select, windowId = browser.windows.WINDOW_ID_
     tabIds: toMove.map(t => t.id),
     activeTabId: toMove.some(t => t.id === current.id) ? current.id : null
   });
+}
+
+// The other windows "Merge all windows into this one" takes tabs from: normal browser
+// windows that are private if the current window is, and not private if it isn't.
+// Firefox can't move tabs between private and normal windows. Each window comes with its
+// tabs (`populate`).
+async function windowsToMerge(windowId = browser.windows.WINDOW_ID_CURRENT) {
+  const current = await browser.windows.get(windowId);
+  const all = await browser.windows.getAll({ populate: true, windowTypes: ["normal"] });
+  return all.filter(w => w.id !== current.id && w.incognito === current.incognito);
+}
+
+// "Merge all windows into this one": moves every tab from the other windows (see
+// windowsToMerge()) to the end of the current window. Windows are taken in the order
+// they were last used, most recent first, and each window's tabs keep their order.
+// Pinned tabs stay pinned and go after the current window's pinned tabs. Firefox closes
+// each window once its last tab has moved. The current tab stays active.
+//
+// Moving more than CONFIRM_LIMIT tabs asks first. The background script does the
+// moving, so it finishes even if the popup closes part way through.
+async function mergeAllWindows(windowId = browser.windows.WINDOW_ID_CURRENT) {
+  const target = await browser.windows.get(windowId);
+  const windows = await windowsToMerge(target.id);
+  await loadLastSeen(); // for lastUsedTime
+
+  const recency = w => Math.max(...w.tabs.map(lastUsedTime));
+  windows.sort((a, b) => recency(b) - recency(a));
+  const tabs = windows.flatMap(w => [...w.tabs].sort((a, b) => a.index - b.index));
+  if (!tabs.length) return;
+
+  const current = await getCurrentTab(target.id);
+  const merge = () => browser.runtime.sendMessage({
+    type: "mergeIntoWindow",
+    windowId: target.id,
+    pinnedTabIds: tabs.filter(t => t.pinned).map(t => t.id),
+    tabIds: tabs.filter(t => !t.pinned).map(t => t.id),
+    activeTabId: current ? current.id : null
+  });
+
+  if (tabs.length > CONFIRM_LIMIT) return askFirst("move", `Yes, move ${tabs.length} tabs`, merge);
+  await merge();
 }
 
 // Selectors for the close and move commands. Each gets the window's unpinned tabs and
