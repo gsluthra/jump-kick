@@ -39,7 +39,7 @@ const SAMPLE_BOOKMARKS = [{
   ]
 }];
 
-// Runs in the page before popup.js. Only the calls the popup makes while loading and
+// Runs in the page before the popup's scripts. Only the calls the popup makes while loading and
 // rendering are filled in. Commands that change tabs do nothing here.
 function stubBrowser({ sampleTabs, sampleBookmarks }) {
   const tabs = sampleTabs.map(([title, url], i) => ({

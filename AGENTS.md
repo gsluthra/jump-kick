@@ -11,7 +11,13 @@ There is no build step and no bundler. The files in `extension/` are loaded by F
 ## Layout
 
 - `extension/manifest.json`: extension manifest. The version here is the released version.
-- `extension/popup/`: the popup UI. `popup.js` holds the search, rendering, keyboard handling and the sort commands.
+- `extension/popup/`: the popup UI. Its scripts are plain scripts that `popup.html` loads in order, sharing one global scope:
+  - `search.js`: Fuse options, fuzzy and exact search, and match ranges for highlighting.
+  - `bookmarks.js`: bookmark search, loading the bookmarks, and the optional "bookmarks" permission.
+  - `tab-actions.js`: the tab and window operations behind the commands (sort, close, move, merge, reload, copy, pop out, full screen).
+  - `hn-search.js`: the "Search this page on Hacker News" command and its data consent check.
+  - `commands.js`: the command list, its groups and icons, and the confirmation step.
+  - `popup.js`: shared state, rendering, selection, keyboard handling and startup. It is loaded last and is the only script that runs code when it loads. The other files only define functions, constants and state, and may register event listeners. A new script goes before `popup.js` in `popup.html` and must also be added to `zip-package.sh`.
 - `extension/popup/fuse.min.js`: vendored Fuse.js 7.1.0. Don't edit it.
 - `extension/background/background.js`: opens the popup from the keyboard shortcut and sets the toolbar tooltip.
 - `extension/options/`: the settings page. Settings are stored in `browser.storage.local`.
