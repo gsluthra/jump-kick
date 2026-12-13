@@ -312,6 +312,17 @@ function firstSelectableIndex(results) {
   return results.findIndex(isSelectable);
 }
 
+// The row selected when results are shown. With an empty search the list starts with
+// the current tab, so the row after it (the tab used before it) is selected instead.
+// Pressing the shortcut and then Enter then switches back to the previous tab.
+function initialSelectedIndex(results, query) {
+  const first = results[0];
+  if (!query.trim() && results.length > 1 && currentTab && first.item && first.item.id === currentTab.id) {
+    return 1;
+  }
+  return firstSelectableIndex(results);
+}
+
 // The index of the next row in `step` direction (1 or -1) that can be selected, or
 // `from` itself when there is none
 function nextSelectableIndex(results, from, step) {
@@ -1153,7 +1164,7 @@ function showConfirmation(choices) {
 // Shows the results for what is in the search box
 function showSearchResults() {
   currentResults = searchTabs(searchInput.value);
-  selectedIndex = firstSelectableIndex(currentResults);
+  selectedIndex = initialSelectedIndex(currentResults, searchInput.value);
   renderResults(currentResults);
   // The keyboard hints are only shown with the command list
   commandHints.hidden = !isCommandQuery(searchInput.value);
@@ -1200,5 +1211,6 @@ searchInput.addEventListener("keydown", (e) => {
 
 loadTabs().then(() => {
   currentResults = allTabs.map(tab => ({ item: tab, matches: [] }));
+  selectedIndex = initialSelectedIndex(currentResults, searchInput.value);
   renderResults(currentResults);
 });

@@ -1376,11 +1376,111 @@ async function main() {
 
     console.log('----- Keyboard Navigation -----');
 
+    // Makes a test page the previously used tab: the page is brought to the front, then
+    // the popup's own tab, and the popup is reloaded. Returns both tab ids.
+    async function loadPopupAfterVisiting(pageUrl) {
+      await driver.get(popupUrl);
+      await sleep(1000);
+      const ids = await driver.executeScript(async (pageUrl) => {
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const self = await browser.tabs.getCurrent();
+        const page = (await browser.tabs.query({ windowId: self.windowId })).find(t => t.url === pageUrl);
+        await browser.tabs.update(page.id, { active: true });
+        await wait(500);
+        await browser.tabs.update(self.id, { active: true });
+        await wait(500);
+        return { self: self.id, page: page.id };
+      }, pageUrl);
+      await driver.navigate().refresh();
+      await sleep(1500);
+      return ids;
+    }
+
+    // With an empty search, the current tab is listed first and the previous tab is selected
+    try {
+      const ids = await loadPopupAfterVisiting('http://127.0.0.1:8080/3');
+      const selfTitle = await driver.executeScript(async (id) => (await browser.tabs.get(id)).title, ids.self);
+      const titles = await getTabRowTitles(driver);
+      const selected = await getSelectedIndex(driver);
+
+      const name = 'With an empty search, the current tab is first and the previously used tab is selected';
+      if (titles[0] === selfTitle && titles[1] === 'Dolphin' && selected === 1) results.pass(name);
+      else results.fail(name, JSON.stringify({ titles: titles.slice(0, 3), selfTitle, selected }));
+
+    } catch (e) {
+      results.error('Previously used tab is selected on load', e);
+    }
+
+    // Typing selects the first match, and clearing the search selects the previous tab again
+    try {
+      await setSearchQuery(driver, 'Alpaca');
+      const typed = await getSelectedIndex(driver);
+      await setSearchQuery(driver, '');
+      const cleared = await getSelectedIndex(driver);
+
+      const name = 'Typing selects the first match, and clearing the search selects the previous tab again';
+      if (typed === 0 && cleared === 1) results.pass(name);
+      else results.fail(name, JSON.stringify({ typed, cleared }));
+
+    } catch (e) {
+      results.error('Selection after typing and clearing the search', e);
+    }
+
+    // Enter straight after the popup opens switches to the previously used tab
+    try {
+      const ids = await loadPopupAfterVisiting('http://127.0.0.1:8080/4');
+      await driver.executeScript(() => { window.close = () => {}; });
+      await pressKey(driver, 'Enter');
+      await sleep(500);
+      const active = await driver.executeScript(async (selfId) => {
+        const self = await browser.tabs.get(selfId);
+        const [tab] = await browser.tabs.query({ active: true, windowId: self.windowId });
+        await browser.tabs.update(selfId, { active: true });
+        return tab.id;
+      }, ids.self);
+      await sleep(500);
+
+      const name = 'Pressing Enter straight after the popup opens switches to the previously used tab';
+      if (active === ids.page) results.pass(name);
+      else results.fail(name, JSON.stringify({ active, ids }));
+
+    } catch (e) {
+      results.error('Enter switches to the previously used tab', e);
+    }
+
+    // With only one tab listed, that tab is selected. The popup is opened in a new window
+    // of its own, with "Current window only", so it lists just its own tab.
+    try {
+      await driver.get(popupUrl);
+      await sleep(1000);
+      await driver.executeScript(() => browser.storage.local.set({ tabScope: 'currentWindow' }));
+      const mainHandle = await driver.getWindowHandle();
+      const before = await driver.getAllWindowHandles();
+      await driver.executeScript((url) => browser.windows.create({ url }), popupUrl);
+      await sleep(1500);
+      const handle = (await driver.getAllWindowHandles()).find(h => !before.includes(h));
+      await driver.switchTo().window(handle);
+      await sleep(500);
+      const rows = (await getTabRowTitles(driver)).length;
+      const selected = await getSelectedIndex(driver);
+      await driver.executeScript(() => browser.storage.local.remove('tabScope'));
+      await driver.close();
+      await driver.switchTo().window(mainHandle);
+
+      const name = 'With only one tab listed, that tab is selected';
+      if (rows === 1 && selected === 0) results.pass(name);
+      else results.fail(name, JSON.stringify({ rows, selected }));
+
+    } catch (e) {
+      results.error('Selection with only one tab', e);
+    }
+
     await driver.get(popupUrl);
     await sleep(1500);
 
 
-    // Check that down arrow moves selection down and up arrow moves it back up
+    // Check that down arrow moves selection down and up arrow moves it back up. The
+    // selection starts on the previously used tab, the second row.
     try {
 
       await pressKey(driver, 'ArrowDown');
@@ -1388,7 +1488,7 @@ async function main() {
 
       const idx = await getSelectedIndex(driver);
 
-      if (idx === 1) results.pass('Down arrow moves selection');
+      if (idx === 2) results.pass('Down arrow moves selection');
       else results.fail('Down arrow moves selection', idx);
 
     } catch (e) {
@@ -1402,7 +1502,7 @@ async function main() {
 
       const idx = await getSelectedIndex(driver);
 
-      if (idx === 0) results.pass('Up arrow moves selection');
+      if (idx === 1) results.pass('Up arrow moves selection');
       else results.fail('Up arrow moves selection', idx);
 
     } catch (e) {
@@ -1428,6 +1528,8 @@ async function main() {
     //Check that selection remains visible (scrolls if needed) when navigating with arrow keys
     try {
 
+      // Rows scroll smoothly, so wait for the last scroll to finish
+      await sleep(500);
       const visible = await isSelectedVisible(driver);
 
       if (visible)
