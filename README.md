@@ -229,7 +229,7 @@ This extension is built using the Firefox WebExtensions API.
 
 Main components (under `extension/`):
 
-- `extension/popup/` — Popup UI (`popup.html`, `popup.js`, `popup.css`) + fuzzy and exact search  
+- `extension/popup/` — Popup UI (`popup.html`, `popup.css`, and the scripts `popup.js`, `search.js`, `bookmarks.js`, `commands.js`, `tab-actions.js` and `hn-search.js`)  
 - `extension/background/` — Keyboard shortcut + tooltip (`background.js`)  
 - `extension/options/` — Settings page (`options.html`, `options.js`, `options.css`)  
 - `fuse.min.js` (in `extension/popup/`) — Fuse.js fuzzy search library

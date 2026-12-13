@@ -1617,7 +1617,7 @@ async function main() {
     console.log('----- Sorting with Pinned Tabs -----');
 
     // Opens a new window with the given tabs, pins some of them, sorts that window with
-    // sortWindow() from popup.js, and returns the result. Also reports whether the
+    // sortWindow() from tab-actions.js, and returns the result. Also reports whether the
     // popup's own window kept its tab order.
     async function sortInNewWindow(specs, comparatorName) {
       await driver.get(popupUrl);
@@ -2356,7 +2356,7 @@ async function main() {
     console.log('----- Pop Out and Full Screen -----');
 
     // Opens a new window with the given tabs, pins some, activates the tab at `active`,
-    // then runs popOutCurrentTab() from popup.js on it. Returns the titles left in that
+    // then runs popOutCurrentTab() from tab-actions.js on it. Returns the titles left in that
     // window, the windows that were created, and their tabs.
     async function popOutInNewWindow(specs, active) {
       await driver.get(popupUrl);
@@ -2490,7 +2490,7 @@ async function main() {
 
     // Opens a new window with the given tabs, pins some of them, activates the tabs in
     // `activate` one after another (the last one is the current tab), then runs
-    // closeTabs() from popup.js with the named selector on that window. Returns a label
+    // closeTabs() from tab-actions.js with the named selector on that window. Returns a label
     // for each remaining tab ("path#hash", with "*" for pinned tabs), and whether the
     // popup's own window was left alone.
     async function closeInNewWindow(specs, selectorName, activate) {
@@ -2689,7 +2689,7 @@ async function main() {
     console.log('----- Moving Tabs to a New Window -----');
 
     // Opens a new window with the given tabs, pins some of them, activates the tab at
-    // `active`, then runs moveTabsToNewWindow() from popup.js with the named selector on
+    // `active`, then runs moveTabsToNewWindow() from tab-actions.js with the named selector on
     // that window. Returns a label for each tab left behind and for each tab in every
     // window the command created ("name", with "*" for pinned and "^" for the active tab),
     // and whether the popup's own window was left alone.
@@ -2996,7 +2996,7 @@ async function main() {
     console.log('----- Reloading Tabs -----');
 
     // Opens a window with `count` test pages (the first one pinned) and a second window
-    // with two pages, then runs reloadAllTabs() from popup.js on the first window. If the
+    // with two pages, then runs reloadAllTabs() from tab-actions.js on the first window. If the
     // popup asks for confirmation, presses Enter after moving down `choiceIndex` rows.
     // Watches tabs.onUpdated for tabs starting to load again. Returns how many tabs
     // reloaded in each window, the rows the popup showed, and the rows after answering.
