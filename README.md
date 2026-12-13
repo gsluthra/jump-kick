@@ -28,6 +28,9 @@ Hit a shortcut, type a few letters, and *kick* straight to the tab you want.
 - ↕️ **Commands (type `>`)**  
   Type `>` to list commands: sort the current window's tabs by **URL**, **domain**, **title**, or **last accessed**, close groups of tabs, move groups of tabs to a new window, merge all windows into one, reload every tab in the window, pop the current tab out into its own window, view it in full screen, copy its URL, search Hacker News for discussions of it, or open the settings page. Type more after `>` to filter, for example `>dom`, `>close`, `>move`, `>merge`, `>reload` or `>copy`.
 
+- ⭐ **Bookmarks (type `*`)**  
+  Matching bookmarks are listed in their own section below the matching tabs, so you can reopen a page you closed. Type `*` to search only bookmarks, for example `*jira`. See [Searching your bookmarks](#searching-your-bookmarks).
+
 - 🌓 **Auto Light/Dark Mode**  
   Matches your Firefox theme automatically.
 
@@ -60,6 +63,7 @@ You can change this anytime:
 1. Press the shortcut  
 2. Start typing part of a tab’s title or URL (the part before any `?` or `#`)  
    - Or type `>` to see commands, and keep typing to filter them (for example `>title`)
+   - Or type `*` to search only your bookmarks (for example `*jira`)
 3. Use ↑ ↓ arrow keys to select  
 4. Press **Enter** to jump
 
@@ -129,15 +133,27 @@ Here, `>re` narrows the list to the commands that match, including **Reload all 
 
 <img src="screenshots/8_reload-command-filter-dark.png" alt="The commands matching &quot;>re&quot;, in the dark theme" width="536">
 
+### Searching your bookmarks
+
+When you type a search, up to 5 matching bookmarks are listed under a **Bookmarks** heading, below the matching tabs. Open tabs always come first. Each bookmark row has a star icon, the bookmark's title, its folder and URL (for example `Bookmarks Toolbar › Work · https://jira.example.com/board`) and a **Bookmark** label on the right. Press **Enter** on a bookmark to open it in a new tab next to the current one. If no tabs match, the first bookmark is selected, and the **Search the web** row is still listed below the bookmarks, in case they aren't what you were looking for.
+
+To search only bookmarks, start the search with `*`, for example `*jira`.
+
+Bookmarks are searched the same way as tabs, using the Fuzzy or Exact search mode. A bookmark whose page is already open in a tab is not listed, because the tab is listed instead. Only `http` and `https` bookmarks are listed, so bookmarklets, saved searches and `file:` or `about:` pages are left out.
+
+#### Why Firefox asks for permission before searching bookmarks
+
+Jump-Kick only reads your bookmarks once you allow it. Until then, a `*` search, or a search that matches no tabs, shows a **Search your bookmarks too** row. Choose it and Firefox asks whether Jump-Kick may read your bookmarks. Your bookmarks stay in Firefox and are not sent anywhere. You can withdraw the permission at any time in `about:addons`, on Jump-Kick's page, and you can turn bookmark search off in the settings.
+
 ### Web search when no tab matches
 
-If none of your open tabs match, the popup offers to search the web for what you typed, using Firefox's default search engine.
+If none of your open tabs match, the popup offers to search the web for what you typed, using Firefox's default search engine. When bookmarks match, the web search row comes after them.
 
 <img src="screenshots/6_web-search-if-no-results.jpg" alt="The web search row shown when no tab matches" width="536">
 
 ### Settings
 
-The settings page shows your keyboard shortcut and lets you choose the search mode (Fuzzy or Exact), choose whether the popup shows tabs from all windows or only the current one, turn match highlighting on or off, and hide the "Search this page on Hacker News" command.
+The settings page shows your keyboard shortcut and lets you choose the search mode (Fuzzy or Exact), choose whether the popup shows tabs from all windows or only the current one, turn match highlighting on or off, turn bookmark search on or off, and hide the "Search this page on Hacker News" command.
 
 <img src="screenshots/3_preferences-screenshot3.jpg" alt="The settings page" width="536">
 
@@ -156,6 +172,7 @@ Available options:
 - Search mode: **Fuzzy** (default) or **Exact**
 - Tabs to show: **All windows** (default) or **Current window only**. With **Current window only**, the popup lists and searches only the tabs of the window you opened it from. Commands such as sort, close, move and reload always act on the current window either way.
 - Toggle highlighting of matched search characters
+- Turn **Search bookmarks** on or off (on by default)
 - Show or hide the **Search this page on Hacker News** command (shown by default)
 
 ---
@@ -179,6 +196,7 @@ Jump-Kick:
 
 - Does **not** collect data  
 - Reads tab titles and URLs **locally** to power search  
+- Reads your bookmarks **locally**, only after you allow it, to list them in search results  
 - If you use the **web search** row, Firefox performs that search the same way as from the address bar (your chosen search engine)
 
 ---

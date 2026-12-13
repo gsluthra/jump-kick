@@ -21,9 +21,27 @@ const SAMPLE_TABS = [
   ['Wikipedia', 'https://en.wikipedia.org/wiki/Main_Page']
 ];
 
+// Bookmarks, in the shape browser.bookmarks.getTree() returns them
+const SAMPLE_BOOKMARKS = [{
+  id: 'root', title: '', children: [
+    { id: 'toolbar', title: 'Bookmarks Toolbar', children: [
+      { id: 'work', title: 'Work', children: [
+        { id: 'b1', title: 'GitHub notifications', url: 'https://github.com/notifications' },
+        { id: 'b2', title: 'Jump-Kick issues', url: 'https://github.com/gsluthra/jump-kick/issues' },
+        { id: 'b3', title: 'Team wiki: release checklist and other long titles for testing',
+          url: 'https://wiki.example.com/team/releases/checklist/a-very-long-path-that-should-be-cut-off' }
+      ] },
+      { id: 'b4', title: 'Firefox extension workshop', url: 'https://extensionworkshop.com/' }
+    ] },
+    { id: 'menu', title: 'Bookmarks Menu', children: [
+      { id: 'b5', title: 'MDN JavaScript reference', url: 'https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference' }
+    ] }
+  ]
+}];
+
 // Runs in the page before popup.js. Only the calls the popup makes while loading and
 // rendering are filled in. Commands that change tabs do nothing here.
-function stubBrowser(sampleTabs) {
+function stubBrowser({ sampleTabs, sampleBookmarks }) {
   const tabs = sampleTabs.map(([title, url], i) => ({
     id: i + 1, windowId: 1, index: i, title, url, active: i === 0, pinned: false,
     lastAccessed: Date.now() - i * 60000
@@ -56,7 +74,8 @@ function stubBrowser(sampleTabs) {
       onRemoved: { addListener: () => {} }
     },
     runtime: { openOptionsPage: noop, sendMessage: noop },
-    search: { search: noop }
+    search: { search: noop },
+    bookmarks: { getTree: async () => sampleBookmarks }
   };
 }
 
@@ -67,7 +86,7 @@ function stubBrowser(sampleTabs) {
       viewport: { width: 520, height: 600 },
       colorScheme: theme === 'dark' ? 'dark' : 'light'
     });
-    await page.addInitScript(stubBrowser, SAMPLE_TABS);
+    await page.addInitScript(stubBrowser, { sampleTabs: SAMPLE_TABS, sampleBookmarks: SAMPLE_BOOKMARKS });
     await page.goto(pathToFileURL(path.join(__dirname, 'extension/popup/popup.html')).href);
     await page.fill('#search', query);
     await page.waitForTimeout(300);

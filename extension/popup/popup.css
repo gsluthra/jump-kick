@@ -50,6 +50,20 @@
 :root[data-theme="dark"] li.group-discuss .command-icon { color: #2dd4bf; }
 :root[data-theme="dark"] li .command-icon[data-icon="hackerNews"] { color: #ff8533; }
 
+:root[data-theme="dark"] li.web-search.group-start,
+:root[data-theme="dark"] li.section {
+  border-top-color: #334155;
+  color: #cbd5e1;
+}
+
+:root[data-theme="dark"] li.hint,
+:root[data-theme="dark"] li.bookmark .bookmark-label {
+  color: #cbd5e1;
+}
+
+:root[data-theme="dark"] li.bookmark .command-icon,
+:root[data-theme="dark"] li.bookmark-notice .command-icon { color: #fbbf24; }
+
 :root[data-theme="dark"] .command-hints kbd {
   background: #1e293b;
 }
@@ -140,6 +154,66 @@ li .tab-text {
 
 li .tab-text span.url {
   font-size: 11px;
+  color: gray;
+}
+
+/* Tab rows are a tab's favicon, title and URL. Bookmark rows are a star, the title, the
+   folder path and URL, and a "Bookmark" label on the right. */
+li.bookmark,
+li.bookmark-notice {
+  gap: 8px;
+}
+
+li.bookmark .command-icon,
+li.bookmark-notice .command-icon {
+  flex: none;
+  color: #d97706;
+}
+
+li.bookmark .tab-text,
+li.bookmark-notice .tab-text {
+  flex: 1;
+  min-width: 0;
+}
+
+li.bookmark .tab-text span.url {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+li.bookmark .bookmark-label {
+  flex: none;
+  font-size: 11px;
+  color: #4b5563;
+}
+
+/* The "Bookmarks" heading above the bookmark rows, with a divider when tabs come first */
+li.section {
+  cursor: default;
+  font-size: 11px;
+  font-weight: 600;
+  color: #4b5563;
+  border-top: 1px solid #e5e7eb;
+  margin-top: 4px;
+  padding-top: 8px;
+}
+
+li.section:first-child {
+  border-top: none;
+  margin-top: 0;
+  padding-top: 4px;
+}
+
+/* The web search row below a list of bookmarks */
+li.web-search.group-start {
+  border-top: 1px solid #e5e7eb;
+  margin-top: 4px;
+  padding-top: 8px;
+}
+
+li.hint {
+  cursor: default;
   color: gray;
 }
 
