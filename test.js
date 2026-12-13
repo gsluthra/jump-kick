@@ -110,13 +110,10 @@ async function loadPopupWithHighlight(driver, popupUrl, enabled) {
   await loadPopupWithSettings(driver, popupUrl, { highlightEnabled: enabled });
 }
 
-// Returns the titles of the tab rows (not commands or the web search row)
+// Returns the titles of the tab rows (not commands, bookmarks or the web search row)
 async function getTabRowTitles(driver) {
   return driver.executeScript(() =>
-    Array.from(document.querySelectorAll('#results li'))
-      .filter(li => !li.classList.contains('web-search') &&
-                    !li.classList.contains('command') &&
-                    !li.classList.contains('no-commands'))
+    Array.from(document.querySelectorAll('#results li.tab'))
       .map(li => li.querySelector('div > span').textContent));
 }
 
@@ -3133,6 +3130,344 @@ async function main() {
 
     } catch (e) {
       results.error('">dup" + Enter closes the duplicate tab and leaves the other tabs open', e);
+    }
+
+    console.log('----- Bookmarks -----');
+
+    // Describes the result rows: their kind, title, detail line and right-hand label
+    async function getResultRows() {
+      return driver.executeScript(() =>
+        Array.from(document.querySelectorAll('#results li')).map(li => {
+          const kind = ['tab', 'bookmark', 'section', 'hint', 'bookmark-notice', 'web-search', 'command']
+            .find(c => li.classList.contains(c)) || 'other';
+          const spans = li.querySelectorAll('.tab-text > span');
+          return {
+            kind,
+            title: spans[0] ? spans[0].textContent : li.textContent.trim(),
+            detail: spans[1] ? spans[1].textContent : '',
+            label: li.querySelector('.bookmark-label')?.textContent || '',
+            star: li.querySelector('.command-icon[data-icon="bookmark"]') !== null
+          };
+        }));
+    }
+
+    const hasBookmarksPermission = () => driver.executeScript(() =>
+      browser.permissions.contains({ permissions: ['bookmarks'] }));
+
+    // The permission is optional, so installing or updating the extension doesn't ask for it
+    try {
+      const manifest = await driver.executeScript(() => browser.runtime.getManifest());
+      if ((manifest.optional_permissions || []).includes('bookmarks') &&
+          !manifest.permissions.includes('bookmarks'))
+        results.pass('"bookmarks" is an optional permission');
+      else
+        results.fail('"bookmarks" is an optional permission', JSON.stringify(manifest.permissions));
+    } catch (e) {
+      results.error('"bookmarks" is an optional permission', e);
+    }
+
+    // Without the permission, a "*" search offers to allow bookmark search, and a search
+    // that matches no tab offers it below the web search row, which stays selected
+    try {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      await driver.executeScript(() => browser.permissions.remove({ permissions: ['bookmarks'] }));
+      await driver.get(popupUrl);
+      await sleep(1500);
+
+      await setSearchQuery(driver, '*quokka');
+      const starRows = await getResultRows();
+      const starSelected = await getSelectedIndex(driver);
+
+      await setSearchQuery(driver, 'quokka');
+      const plainRows = await getResultRows();
+      const plainSelected = await getSelectedIndex(driver);
+
+      await setSearchQuery(driver, 'giraffe');
+      const matchRows = await getResultRows();
+
+      if (starRows.length === 1 && starRows[0].kind === 'bookmark-notice' && starSelected === 0 &&
+          plainRows.map(r => r.kind).join() === 'web-search,bookmark-notice' && plainSelected === 0 &&
+          !matchRows.some(r => r.kind === 'bookmark-notice'))
+        results.pass('Without permission, the popup offers to allow bookmark search');
+      else
+        results.fail('Without permission, the popup offers to allow bookmark search',
+          JSON.stringify({ starRows, starSelected, plainRows, plainSelected, matchRows }));
+    } catch (e) {
+      results.error('Without permission, the popup offers to allow bookmark search', e);
+    }
+
+    // Choosing that row with a real key press asks Firefox for the permission. The prompt
+    // is accepted automatically because of the preference set when the browser started.
+    try {
+      await setSearchQuery(driver, '*quokka');
+      await driver.findElement(By.id('search')).sendKeys(Key.ENTER);
+      await sleep(1000);
+
+      const granted = await hasBookmarksPermission();
+      const rows = await getResultRows();
+
+      if (granted && !rows.some(r => r.kind === 'bookmark-notice'))
+        results.pass('Choosing "Search your bookmarks too" asks for and gets the permission');
+      else
+        results.fail('Choosing "Search your bookmarks too" asks for and gets the permission',
+          JSON.stringify({ granted, rows }));
+    } catch (e) {
+      results.error('Choosing "Search your bookmarks too" asks for and gets the permission', e);
+    }
+
+    // Test bookmarks, in a folder that is removed at the end:
+    // - seven "Quokka" pages, to check that only 5 are listed
+    // - "Giraffe facts", for a search that matches a tab and a bookmark
+    // - pages open in tabs opened here, one bookmarked with a fragment and trailing slash
+    // - a bookmarklet and a file: page, which aren't listed
+    // - the same page bookmarked twice, which is listed once
+    let folderId = null;
+    try {
+      folderId = await driver.executeScript(async () => {
+        for (const page of ['open-a', 'open-b']) {
+          await browser.tabs.create({ url: `http://127.0.0.1:8080/${page}`, active: false });
+        }
+        const toolbar = (await browser.bookmarks.getTree())[0].children
+          .find(c => c.id === 'toolbar_____');
+        const folder = await browser.bookmarks.create({ parentId: toolbar.id, title: 'JK Test' });
+        const sub = await browser.bookmarks.create({ parentId: folder.id, title: 'Animals' });
+        const add = (title, url, parentId = sub.id) => browser.bookmarks.create({ parentId, title, url });
+        for (let i = 1; i <= 7; i++) await add(`Quokka page ${i}`, `http://127.0.0.1:8080/quokka-${i}`);
+        await add('Giraffe facts', 'http://127.0.0.1:8080/giraffe-facts');
+        await add('Siberia travel guide', 'http://127.0.0.1:8080/siberia');
+        await add('Liberia news', 'http://127.0.0.1:8080/liberia');
+        await add('Debian wiki', 'http://127.0.0.1:8080/debian');
+        await add('TV series list', 'http://127.0.0.1:8080/series');
+        await add('Alpaca bookmarked', 'http://127.0.0.1:8080/open-a');
+        await add('Bobcat bookmarked', 'http://127.0.0.1:8080/open-b/#top');
+        await add('Narwhal bookmarklet', 'javascript:alert(1)');
+        await add('Narwhal file', 'file:///tmp/narwhal.html');
+        await add('Okapi twice', 'http://127.0.0.1:8080/okapi', folder.id);
+        await add('Okapi twice', 'http://127.0.0.1:8080/okapi');
+        return folder.id;
+      });
+      await driver.get(popupUrl);
+      await sleep(1500);
+      await refocusPopupTab();
+      await driver.navigate().refresh();
+      await sleep(1500);
+    } catch (e) {
+      results.error('Create test bookmarks', e);
+    }
+
+    // A search matching no tab lists 5 bookmarks under a "Bookmarks" heading, with the
+    // first bookmark selected, and the web search row last
+    try {
+      await setSearchQuery(driver, 'quokka');
+      const rows = await getResultRows();
+      const selected = await getSelectedIndex(driver);
+      const bookmarks = rows.filter(r => r.kind === 'bookmark');
+      const first = bookmarks[0] || {};
+
+      if (rows[0] && rows[0].kind === 'section' && rows[0].title === 'Bookmarks' &&
+          bookmarks.length === 5 && rows.length === 7 && rows[6].kind === 'web-search' && selected === 1 &&
+          first.star && first.label === 'Bookmark' && first.title.startsWith('Quokka page') &&
+          first.detail.startsWith('Bookmarks Toolbar › JK Test › Animals · http://127.0.0.1:8080/quokka-'))
+        results.pass('Matching bookmarks are listed in their own section, at most 5, with the web search last');
+      else
+        results.fail('Matching bookmarks are listed in their own section, at most 5, with the web search last',
+          JSON.stringify({ rows, selected }));
+    } catch (e) {
+      results.error('Matching bookmarks are listed in their own section, at most 5, with the web search last', e);
+    }
+
+    // Open tabs come first, then the bookmarks. The first tab stays selected.
+    try {
+      await setSearchQuery(driver, 'giraffe');
+      const rows = await getResultRows();
+      const selected = await getSelectedIndex(driver);
+
+      if (rows.map(r => r.kind).join() === 'tab,section,bookmark' &&
+          rows[0].title === 'Giraffe' && rows[2].title === 'Giraffe facts' && selected === 0)
+        results.pass('Open tabs are listed before bookmarks');
+      else
+        results.fail('Open tabs are listed before bookmarks', JSON.stringify({ rows, selected }));
+    } catch (e) {
+      results.error('Open tabs are listed before bookmarks', e);
+    }
+
+    // Bookmarks of open pages, bookmarklets and file: pages are left out, and a page
+    // bookmarked twice is listed once
+    try {
+      const titlesFor = async (query) => {
+        await setSearchQuery(driver, query);
+        return (await getResultRows()).filter(r => r.kind === 'bookmark').map(r => r.title);
+      };
+      const alpaca = await titlesFor('*alpaca');
+      const bobcat = await titlesFor('*bobcat');
+      const narwhal = await titlesFor('*narwhal');
+      const okapi = await titlesFor('*okapi');
+
+      if (alpaca.length === 0 && bobcat.length === 0 && narwhal.length === 0 &&
+          JSON.stringify(okapi) === '["Okapi twice"]')
+        results.pass('Open pages, bookmarklets, file: pages and repeats are not listed as bookmarks');
+      else
+        results.fail('Open pages, bookmarklets, file: pages and repeats are not listed as bookmarks',
+          JSON.stringify({ alpaca, bobcat, narwhal, okapi }));
+    } catch (e) {
+      results.error('Open pages, bookmarklets, file: pages and repeats are not listed as bookmarks', e);
+    }
+
+    // Bookmarks are matched more strictly than tabs: a word with two wrong letters doesn't
+    // match, but one typo still does
+    try {
+      const titlesFor = async (query) => {
+        await setSearchQuery(driver, query);
+        return (await getResultRows()).filter(r => r.kind === 'bookmark').map(r => r.title);
+      };
+      const serbia = await titlesFor('serbia');
+      const siberia = await titlesFor('*sibera');
+      const giraffe = await titlesFor('*girafe');
+
+      if (serbia.length === 0 && JSON.stringify(siberia) === '["Siberia travel guide"]' &&
+          JSON.stringify(giraffe) === '["Giraffe facts"]')
+        results.pass('Bookmarks only match with at most one typo');
+      else
+        results.fail('Bookmarks only match with at most one typo', JSON.stringify({ serbia, siberia, giraffe }));
+    } catch (e) {
+      results.error('Bookmarks only match with at most one typo', e);
+    }
+
+    // "*" searches bookmarks only. "*" on its own shows a hint that can't be selected.
+    try {
+      await setSearchQuery(driver, '*giraffe');
+      const rows = await getResultRows();
+      await setSearchQuery(driver, '*');
+      const empty = await getResultRows();
+      const emptySelected = await getSelectedIndex(driver);
+      await setSearchQuery(driver, '*zzzqqq');
+      const none = await getResultRows();
+
+      if (rows.map(r => r.kind).join() === 'section,bookmark' && rows[1].title === 'Giraffe facts' &&
+          empty.length === 1 && empty[0].kind === 'hint' && emptySelected === -1 &&
+          none.length === 1 && none[0].title === 'No matching bookmarks')
+        results.pass('"*" searches bookmarks only');
+      else
+        results.fail('"*" searches bookmarks only', JSON.stringify({ rows, empty, emptySelected, none }));
+    } catch (e) {
+      results.error('"*" searches bookmarks only', e);
+    }
+
+    // Enter on a bookmark opens it in a new active tab right after the current tab
+    try {
+      const current = await driver.executeScript(async () => {
+        const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+        window.__created = [];
+        window.__closed = false;
+        browser.tabs.create = async (props) => { window.__created.push(props); return { id: -1 }; };
+        window.close = () => { window.__closed = true; };
+        return { index: tab.index, windowId: tab.windowId };
+      });
+      await setSearchQuery(driver, 'giraffe facts');
+      const rows = await getResultRows();
+      const selected = await getSelectedIndex(driver);
+      await pressKey(driver, 'Enter');
+      await sleep(500);
+      const r = await driver.executeScript(() => ({ created: window.__created, closed: window.__closed }));
+      const want = { url: 'http://127.0.0.1:8080/giraffe-facts', active: true, index: current.index + 1, windowId: current.windowId };
+
+      if (rows[selected]?.title === 'Giraffe facts' && r.closed && r.created.length === 1 &&
+          sameProps(r.created[0], want))
+        results.pass('Enter on a bookmark opens it in a new tab next to the current tab');
+      else
+        results.fail('Enter on a bookmark opens it in a new tab next to the current tab',
+          JSON.stringify({ rows, selected, r, want }));
+    } catch (e) {
+      results.error('Enter on a bookmark opens it in a new tab next to the current tab', e);
+    }
+
+    // Long bookmark URLs are cut off with an ellipsis instead of widening the popup
+    try {
+      await driver.navigate().refresh();
+      await sleep(1500);
+      await setSearchQuery(driver, '*quokka');
+      const fits = await driver.executeScript(() => {
+        const li = document.querySelector('#results li.bookmark');
+        const label = li.querySelector('.bookmark-label').getBoundingClientRect();
+        return label.right <= document.getElementById('results').getBoundingClientRect().right + 1;
+      });
+      if (fits) results.pass('Bookmark rows fit the popup width with the label on the right');
+      else results.fail('Bookmark rows fit the popup width with the label on the right');
+    } catch (e) {
+      results.error('Bookmark rows fit the popup width with the label on the right', e);
+    }
+
+    // With the setting off, no bookmarks are listed, and "*" says the feature is off
+    try {
+      await loadPopupWithSettings(driver, popupUrl, { bookmarksEnabled: false });
+      await setSearchQuery(driver, 'quokka');
+      const plain = await getResultRows();
+      await setSearchQuery(driver, '*quokka');
+      const star = await getResultRows();
+      const placeholder = await driver.executeScript(() => document.getElementById('search').placeholder);
+      await driver.executeScript(() => browser.storage.local.remove('bookmarksEnabled'));
+      await driver.navigate().refresh();
+      await sleep(1500);
+      const placeholderOn = await driver.executeScript(() => document.getElementById('search').placeholder);
+
+      if (plain.map(r => r.kind).join() === 'web-search' &&
+          star.length === 1 && star[0].kind === 'bookmark-notice' && star[0].title === 'Bookmark search is turned off' &&
+          !placeholder.includes('*') && placeholderOn.includes('* for bookmarks'))
+        results.pass('Turning off the bookmarks setting hides bookmarks');
+      else
+        results.fail('Turning off the bookmarks setting hides bookmarks',
+          JSON.stringify({ plain, star, placeholder, placeholderOn }));
+    } catch (e) {
+      results.error('Turning off the bookmarks setting hides bookmarks', e);
+    }
+
+    // The settings page has the setting, on by default, and says whether access was given
+    try {
+      await driver.get(optionsUrl);
+      await sleep(1000);
+      const read = () => driver.executeScript(() => ({
+        checked: document.getElementById('bookmarksToggle').checked,
+        status: document.getElementById('bookmarksPermissionStatus').textContent
+      }));
+      const before = await read();
+      await driver.findElement(By.id('bookmarksToggle')).click();
+      await sleep(300);
+      const stored = await driver.executeScript(async () =>
+        (await browser.storage.local.get('bookmarksEnabled')).bookmarksEnabled);
+      await driver.executeScript(() => browser.storage.local.remove('bookmarksEnabled'));
+      await driver.executeScript(() => browser.permissions.remove({ permissions: ['bookmarks'] }));
+      await sleep(300);
+      const after = await read();
+
+      if (before.checked && before.status.includes('You have allowed') && stored === false &&
+          after.status.includes('Firefox will ask'))
+        results.pass('The settings page turns bookmark search on and off and shows the permission');
+      else
+        results.fail('The settings page turns bookmark search on and off and shows the permission',
+          JSON.stringify({ before, stored, after }));
+    } catch (e) {
+      results.error('The settings page turns bookmark search on and off and shows the permission', e);
+    }
+
+    // Clean up: the test bookmarks are removed with the permission given back briefly
+    try {
+      await driver.get(popupUrl);
+      await sleep(1000);
+      if (folderId) {
+        await driver.findElement(By.id('search')).sendKeys('*');
+        await sleep(300);
+        await driver.findElement(By.id('search')).sendKeys(Key.ENTER);
+        await sleep(1000);
+        await driver.executeScript((id) => browser.bookmarks.removeTree(id), folderId);
+        await driver.executeScript(async () => {
+          const tabs = (await browser.tabs.query({})).filter(t => /\/open-[ab]$/.test(t.url));
+          await browser.tabs.remove(tabs.map(t => t.id));
+        });
+      }
+      await driver.executeScript(() => browser.permissions.remove({ permissions: ['bookmarks'] }));
+    } catch (e) {
+      results.error('Remove test bookmarks', e);
     }
 
     // Runs last because it pins and reorders tabs in the popup's own window.

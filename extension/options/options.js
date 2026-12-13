@@ -1,14 +1,17 @@
 const toggle = document.getElementById("highlightToggle");
 const hnSearchToggle = document.getElementById("hnSearchToggle");
+const bookmarksToggle = document.getElementById("bookmarksToggle");
 
 const searchModeInputs = document.querySelectorAll('input[name="searchMode"]');
 const tabScopeInputs = document.querySelectorAll('input[name="tabScope"]');
 
 // Load settings
 async function loadSettings() {
-  const stored = await browser.storage.local.get(["highlightEnabled", "searchMode", "hnSearchEnabled", "tabScope"]);
+  const stored = await browser.storage.local.get(
+    ["highlightEnabled", "searchMode", "hnSearchEnabled", "tabScope", "bookmarksEnabled"]);
   toggle.checked = stored.highlightEnabled || false;
   hnSearchToggle.checked = stored.hnSearchEnabled !== false; // on unless turned off
+  bookmarksToggle.checked = stored.bookmarksEnabled !== false; // on unless turned off
 
   const mode = stored.searchMode === "exact" ? "exact" : "fuzzy";
   searchModeInputs.forEach(input => { input.checked = input.value === mode; });
@@ -37,6 +40,25 @@ toggle.addEventListener("change", async () => {
 hnSearchToggle.addEventListener("change", async () => {
   await browser.storage.local.set({ hnSearchEnabled: hnSearchToggle.checked });
 });
+
+bookmarksToggle.addEventListener("change", async () => {
+  await browser.storage.local.set({ bookmarksEnabled: bookmarksToggle.checked });
+});
+
+// Explains whether the extension may read the bookmarks. The "bookmarks" permission is
+// optional: the popup asks for it the first time bookmarks are searched.
+const bookmarksPermissionStatus = document.getElementById("bookmarksPermissionStatus");
+
+async function showBookmarksPermissionStatus() {
+  const granted = await browser.permissions.contains({ permissions: ["bookmarks"] });
+  bookmarksPermissionStatus.textContent = granted
+    ? "You have allowed the extension to read your bookmarks. They stay in Firefox and are not sent anywhere. You can withdraw this permission in about:addons at any time."
+    : "Firefox will ask for your permission to read bookmarks the first time you search them from the popup.";
+}
+
+browser.permissions.onAdded.addListener(showBookmarksPermissionStatus);
+browser.permissions.onRemoved.addListener(showBookmarksPermissionStatus);
+showBookmarksPermissionStatus();
 
 // Explains whether the user has let the extension send page URLs for the Hacker News
 // command. Firefox counts page URLs as browsing activity and asks for consent the first

@@ -4,6 +4,7 @@
   "version": "2.0",
   "description": "Quickly jump between open tabs with fuzzy keyboard search",
   "permissions": ["tabs", "activeTab", "storage", "search"],
+  "optional_permissions": ["bookmarks"],
   "background": {
     "scripts": ["background/background.js"]
   },

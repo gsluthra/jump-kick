@@ -43,6 +43,10 @@ let hnSearchEnabled = true; // the "Show Search this page on Hacker News command
 // Whether the user has let the extension send page URLs: "granted", "needed", or
 // "unsupported" in Firefox versions without built-in data consent
 let hnConsent = "unsupported";
+let bookmarksEnabled = true; // the "Search bookmarks" setting
+let bookmarksAllowed = false; // whether the user gave the optional "bookmarks" permission
+let bookmarkEntries = []; // search entries for bookmarks, loaded after the tabs are shown
+let bookmarkFuse = null;
 
 const COMMANDS = [
   {
@@ -251,6 +255,9 @@ const COMMAND_ICONS = {
     ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }],
     ["path", { d: "m8 7 4 5 4-5" }], ["path", { d: "M12 12v5" }]
   ],
+  bookmark: [
+    ["polygon", { points: "12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" }]
+  ],
   settings: [
     ["circle", { cx: "12", cy: "12", r: "3" }],
     ["path", { d: "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" }]
@@ -311,9 +318,19 @@ function commandUnavailableReason(cmd) {
   return typeof cmd.unavailable === "function" ? cmd.unavailable() : null;
 }
 
+// A search starting with this prefix searches bookmarks only
+const BOOKMARK_PREFIX = "*";
+
+function isBookmarkQuery(query) {
+  return query.trimStart().startsWith(BOOKMARK_PREFIX);
+}
+
+// Rows that only label or explain the list, and can't be selected
+const INFO_ROWS = new Set(["section", "hint"]);
+
 // Whether a result row can be selected with the arrow keys and run with Enter or a click
 function isSelectable(result) {
-  return Boolean(result) && !result.unavailableReason;
+  return Boolean(result) && !result.unavailableReason && !INFO_ROWS.has(result.type);
 }
 
 // The index of the first row that can be selected, or -1 if there is none
@@ -406,10 +423,14 @@ themeQuery.addEventListener("change", applyTheme);
 
 
 async function loadTabs() {
-  const stored = await browser.storage.local.get(["highlightEnabled", "searchMode", "hnSearchEnabled", "tabScope"]);
+  const stored = await browser.storage.local.get(
+    ["highlightEnabled", "searchMode", "hnSearchEnabled", "tabScope", "bookmarksEnabled"]);
   highlightEnabled = stored.highlightEnabled === true;
   searchMode = stored.searchMode === "exact" ? "exact" : "fuzzy";
   hnSearchEnabled = stored.hnSearchEnabled !== false; // on unless turned off
+  bookmarksEnabled = stored.bookmarksEnabled !== false; // on unless turned off
+  bookmarksAllowed = await browser.permissions.contains(BOOKMARKS_PERMISSION);
+  if (bookmarksEnabled) searchInput.placeholder = "Type tab name, > for commands, * for bookmarks";
   hnConsent = await getDataConsent();
   currentTab = (await getCurrentTab()) || null;
 
@@ -425,18 +446,26 @@ async function loadTabs() {
 
   searchEntries = allTabs.map(toSearchEntry);
 
-  fuse = new Fuse(searchEntries, {
-    keys: [
-      { name: "title", weight: 0.7 },
-      { name: "path", weight: 0.3 }
-    ],
-    threshold: 0.4,
-    distance: 200,
-    ignoreLocation: true,
-    minMatchCharLength: 2,
-    includeMatches: true
-  });
+  fuse = new Fuse(searchEntries, FUSE_OPTIONS);
 }
+
+const FUSE_OPTIONS = {
+  keys: [
+    { name: "title", weight: 0.7 },
+    { name: "path", weight: 0.3 }
+  ],
+  threshold: 0.4,
+  distance: 200,
+  ignoreLocation: true,
+  minMatchCharLength: 2,
+  includeMatches: true
+};
+
+// Bookmarks are matched more strictly than tabs. There are usually far more bookmarks
+// than open tabs, so the tab threshold, which allows about two wrong letters in a
+// six-letter word, lists unrelated bookmarks: "serbia" matched "Siberia", "Liberia",
+// "Debian" and "series". At 0.3 a single typo such as "srbia" or "girafe" still matches.
+const BOOKMARK_FUSE_OPTIONS = { ...FUSE_OPTIONS, threshold: 0.3 };
 
 // The part of a URL that is searched: everything after the scheme, up to the query
 // string or fragment. "https://github.com/a/b?q=1#top" gives "github.com/a/b".
@@ -452,6 +481,7 @@ function searchableUrl(url) {
   return { path: cut === -1 ? rest : rest.slice(0, cut), offset };
 }
 
+// `tab` can also be a bookmark: anything with a title and a URL
 function toSearchEntry(tab) {
   const { path, offset } = searchableUrl(tab.url);
   return { tab, title: tab.title || "", path, urlOffset: offset };
@@ -497,18 +527,20 @@ function queryWords(query) {
 // Fuse ignores matches shorter than two characters (minMatchCharLength), so a
 // one-character word would never match and would hide every tab. Those words are
 // matched separately: the title or URL path must have a word starting with them.
-function fuzzySearch(query) {
+//
+// `entries` and `index` default to the open tabs. Bookmarks are searched with their own.
+function fuzzySearch(query, entries = searchEntries, index = fuse) {
   const words = queryWords(query);
   const longWords = words.filter(word => word.length > 1);
   const shortWords = words.filter(word => word.length === 1);
 
   let results;
   if (longWords.length === 0) {
-    results = searchEntries.map(entry => ({ item: entry, matches: [] }));
+    results = entries.map(entry => ({ item: entry, matches: [] }));
   } else if (longWords.length === 1) {
-    results = fuse.search(longWords[0]);
+    results = index.search(longWords[0]);
   } else {
-    results = fuse.search({
+    results = index.search({
       $and: longWords.map(word => ({ $or: [{ title: word }, { path: word }] }))
     });
   }
@@ -521,7 +553,7 @@ function fuzzySearch(query) {
   }
   const fuseMatchesFor = (word, entry) => {
     if (!fuseMatches.has(word)) {
-      fuseMatches.set(word, new Map(fuse.search(word).map(r => [r.item, r.matches])));
+      fuseMatches.set(word, new Map(index.search(word).map(r => [r.item, r.matches])));
     }
     return fuseMatches.get(word).get(entry) || [];
   };
@@ -591,13 +623,14 @@ function escapeRegExp(text) {
 }
 
 // Exact mode: case-insensitive substring match. Every word of the query must appear
-// in the title or the URL path. Results keep the most-recently-used order.
-function exactSearch(query) {
+// in the title or the URL path. Results keep the order of `entries`: most recently used
+// for tabs, and the order of the bookmarks menu for bookmarks.
+function exactSearch(query, entries = searchEntries) {
   const patterns = queryWords(query)
     .map(word => new RegExp(escapeRegExp(word), "iu"));
 
   const results = [];
-  for (const entry of searchEntries) {
+  for (const entry of entries) {
     const indices = { title: [], path: [] };
     const allFound = patterns.every(re => {
       let found = false;
@@ -649,6 +682,28 @@ function renderHighlighted(el, text, matches, key) {
 async function activateResult(result) {
   if (!isSelectable(result) || result.type === "noCommands") return;
 
+  // Must run before anything is awaited (see requestBookmarksPermission)
+  if (result.type === "allowBookmarks") {
+    requestBookmarksPermission();
+    return;
+  }
+
+  if (result.type === "bookmarksOff") {
+    await openSettings();
+    window.close();
+    return;
+  }
+
+  if (result.type === "bookmark") {
+    try {
+      await openBookmark(result.item);
+    } catch (e) {
+      console.error("Opening the bookmark failed", e);
+    }
+    window.close();
+    return;
+  }
+
   if (result.type === "command" && typeof result.action === "function") {
     if ((await result.action()) !== KEEP_OPEN) window.close();
     return;
@@ -684,6 +739,8 @@ function renderResults(results) {
       li.appendChild(row);
     } else if (result.type === "webSearch") {
       li.classList.add("web-search");
+      // A divider separates it from the bookmarks above
+      if (results[index - 1]?.type === "bookmark") li.classList.add("group-start");
       const row = document.createElement("div");
       row.className = "command-row";
       const q = result.query;
@@ -694,6 +751,48 @@ function renderResults(results) {
       quoted.textContent = `"${display}"`;
       row.appendChild(quoted);
       li.appendChild(row);
+    } else if (result.type === "section" || result.type === "hint") {
+      li.classList.add(result.type);
+      li.textContent = result.type === "section" ? result.title : result.text;
+    } else if (result.type === "allowBookmarks" || result.type === "bookmarksOff") {
+      li.classList.add("bookmark-notice");
+      const title = document.createElement("span");
+      const detail = document.createElement("span");
+      detail.className = "url";
+      if (result.type === "allowBookmarks") {
+        title.textContent = "Search your bookmarks too";
+        detail.textContent = "Press Enter to let Jump-Kick read your bookmarks. Firefox will ask you to confirm.";
+      } else {
+        title.textContent = "Bookmark search is turned off";
+        detail.textContent = "Press Enter to open the settings and turn it on.";
+      }
+      const text = document.createElement("div");
+      text.className = "tab-text";
+      text.append(title, detail);
+      li.append(createCommandIcon("bookmark"), text);
+    } else if (result.type === "bookmark") {
+      li.classList.add("bookmark");
+
+      const titleSpan = document.createElement("span");
+      renderHighlighted(titleSpan, tab.title || tab.url || "", result.matches, "title");
+
+      // The folder path, then the URL: "Work › Jira · https://jira.example.com/board"
+      const detail = document.createElement("span");
+      detail.className = "url";
+      if (tab.folder) detail.append(`${tab.folder} · `);
+      const urlSpan = document.createElement("span");
+      renderHighlighted(urlSpan, tab.url || "", result.matches, "url");
+      detail.append(urlSpan);
+
+      const text = document.createElement("div");
+      text.className = "tab-text";
+      text.append(titleSpan, detail);
+
+      const label = document.createElement("span");
+      label.className = "bookmark-label";
+      label.textContent = "Bookmark";
+
+      li.append(createCommandIcon("bookmark"), text, label);
     } else if (isCommand) {
       li.classList.add("command", `group-${result.group}`);
       // A divider (a top border) marks the first command of each group after the first
@@ -724,6 +823,7 @@ function renderResults(results) {
         li.append(createCommandIcon(result.icon), title, group);
       }
     } else {
+      li.classList.add("tab");
       const icon = document.createElement("img");
       icon.width = 16;
       icon.height = 16;
@@ -767,6 +867,8 @@ function activateTab(tab) {
 function searchTabs(query) {
   if (!query.trim()) return allTabs.map(tab => ({ item: tab, matches: [] }));
 
+  if (isBookmarkQuery(query)) return bookmarkOnlyResults(query.trimStart().slice(BOOKMARK_PREFIX.length));
+
   if (isCommandQuery(query)) {
     const commandResults = getCommandResults(query).map(cmd => ({
       type: "command",
@@ -786,15 +888,144 @@ function searchTabs(query) {
     matches: toDisplayMatches(r.matches, r.item)
   }));
 
+  // Bookmarks come after the open tabs, in a section of their own
   const q = query.trim();
-  if (q.length > 0 && results.length === 0) {
-    results.push({
-      type: "webSearch",
-      query: q
-    });
+  const tabMatches = results.length;
+  const bookmarks = searchBookmarks(q);
+  if (bookmarks.length > 0) results.push(BOOKMARKS_SECTION, ...bookmarks);
+
+  // When no tab matches, the web search is offered last, even below matching bookmarks,
+  // since a bookmark may only match part of what was meant. The first bookmark stays
+  // selected, so Enter opens it, and the web search is a few presses of ↓ away.
+  if (tabMatches === 0) {
+    results.push({ type: "webSearch", query: q });
+    // Offered below the web search, so Enter still searches the web as before
+    if (bookmarksEnabled && !bookmarksAllowed) results.push({ type: "allowBookmarks" });
   }
 
   return results;
+}
+
+// Bookmarks
+
+const MAX_BOOKMARKS = 5; // at most this many bookmarks are listed for a search
+const BOOKMARKS_PERMISSION = { permissions: ["bookmarks"] };
+const BOOKMARKS_SECTION = { type: "section", title: "Bookmarks" };
+
+// The results for a search starting with the bookmark prefix. `text` is what follows it.
+function bookmarkOnlyResults(text) {
+  if (!bookmarksEnabled) return [{ type: "bookmarksOff" }];
+  if (!bookmarksAllowed) return [{ type: "allowBookmarks" }];
+  if (!text.trim()) return [{ type: "hint", text: "Type to search your bookmarks" }];
+
+  const bookmarks = searchBookmarks(text);
+  return bookmarks.length > 0
+    ? [BOOKMARKS_SECTION, ...bookmarks]
+    : [{ type: "hint", text: "No matching bookmarks" }];
+}
+
+// The best matching bookmarks for `query`, at most MAX_BOOKMARKS of them. Bookmarks are
+// searched the same way as tabs, using the fuzzy or exact search mode.
+function searchBookmarks(query) {
+  if (!bookmarksEnabled || !bookmarkFuse || !query.trim()) return [];
+
+  const matched = searchMode === "exact"
+    ? exactSearch(query, bookmarkEntries)
+    : fuzzySearch(query, bookmarkEntries, bookmarkFuse);
+  return matched.slice(0, MAX_BOOKMARKS).map(r => ({
+    type: "bookmark",
+    item: r.item.tab,
+    matches: toDisplayMatches(r.matches, r.item)
+  }));
+}
+
+// A URL without its fragment and trailing slashes, for checking whether two URLs are the
+// same page. "https://a.com/x/#top" and "https://a.com/x" give the same result.
+function pageKey(url) {
+  return (url || "").split("#")[0].replace(/\/+$/, "");
+}
+
+// Only web pages are listed. Bookmarklets (javascript:) and saved searches (place:) are
+// not pages, and Firefox doesn't let extensions open about: and file: pages.
+function isWebPage(url) {
+  return /^https?:\/\//i.test(url || "");
+}
+
+// Adds the web page bookmarks under `node` to `out`, each with its folder path such as
+// "Bookmarks Toolbar › Work". Folders and separators are left out.
+function collectBookmarks(node, folders, out) {
+  if (node.url) {
+    if (isWebPage(node.url)) out.push({ title: node.title, url: node.url, folder: folders.join(" › ") });
+    return;
+  }
+  const path = node.title ? [...folders, node.title] : folders;
+  for (const child of node.children || []) collectBookmarks(child, path, out);
+}
+
+// Reads the bookmarks and builds their search index. A bookmark whose page is already
+// open in a tab, in any window, is left out, because the tab is listed instead. A page
+// bookmarked in several folders is listed once.
+async function loadBookmarks() {
+  bookmarkEntries = [];
+  bookmarkFuse = null;
+  if (!bookmarksEnabled || !bookmarksAllowed) return;
+
+  try {
+    const [tree, tabs] = await Promise.all([browser.bookmarks.getTree(), browser.tabs.query({})]);
+    const seen = new Set(tabs.map(tab => pageKey(tab.url)));
+    const bookmarks = [];
+    for (const root of tree) collectBookmarks(root, [], bookmarks);
+
+    bookmarkEntries = bookmarks
+      .filter(b => {
+        const key = pageKey(b.url);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .map(toSearchEntry);
+    bookmarkFuse = new Fuse(bookmarkEntries, BOOKMARK_FUSE_OPTIONS);
+  } catch (e) {
+    console.error("Loading bookmarks failed", e);
+  }
+}
+
+// Reloads the bookmarks and shows them in the results. A confirmation shown by a command
+// is left alone.
+async function refreshBookmarks() {
+  await loadBookmarks();
+  if (searchInput.value.trim() && !isCommandQuery(searchInput.value)) showSearchResults();
+}
+
+// Asks Firefox for access to the bookmarks. Firefox only shows the prompt when it is asked
+// during the user's key press or click, so nothing may be awaited before the request.
+// Once access is given, the permissions.onAdded listener loads the bookmarks.
+function requestBookmarksPermission() {
+  return browser.permissions.request(BOOKMARKS_PERMISSION).catch(e => {
+    console.error("Bookmarks permission request failed", e);
+  });
+}
+
+// The permission can change while the popup is open, for example from about:addons
+browser.permissions.onAdded.addListener(p => {
+  if (!p.permissions?.includes("bookmarks")) return;
+  bookmarksAllowed = true;
+  refreshBookmarks();
+});
+browser.permissions.onRemoved.addListener(p => {
+  if (!p.permissions?.includes("bookmarks")) return;
+  bookmarksAllowed = false;
+  refreshBookmarks();
+});
+
+// Opens a bookmark in a new active tab right after the current tab
+function openBookmark(bookmark) {
+  const props = { url: bookmark.url, active: true };
+  if (currentTab) {
+    props.index = currentTab.index + 1;
+    props.windowId = currentTab.windowId;
+  }
+  return browser.tabs.create(props);
 }
 
 // Methods to sort tabs
@@ -1264,4 +1495,6 @@ loadTabs().then(() => {
   currentResults = allTabs.map(tab => ({ item: tab, matches: [] }));
   selectedIndex = initialSelectedIndex(currentResults, searchInput.value);
   renderResults(currentResults);
+  // Loaded after the tabs are shown, so many bookmarks don't slow down opening the popup
+  refreshBookmarks();
 });
