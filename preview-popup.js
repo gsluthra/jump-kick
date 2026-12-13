@@ -40,7 +40,12 @@ function stubBrowser(sampleTabs) {
     windows: {
       WINDOW_ID_CURRENT: -2,
       getCurrent: async () => ({ id: 1, state: 'normal' }),
-      get: async () => ({ id: 1, state: 'normal' }),
+      get: async () => ({ id: 1, state: 'normal', incognito: false }),
+      // A second window, so "Merge all windows into this one" can be selected
+      getAll: async () => [
+        { id: 1, incognito: false, tabs },
+        { id: 2, incognito: false, tabs: [] }
+      ],
       create: noop,
       update: noop
     },

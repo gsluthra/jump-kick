@@ -26,7 +26,7 @@ Hit a shortcut, type a few letters, and *kick* straight to the tab you want.
   Navigate results with arrow keys and press **Enter** to switch.
 
 - ↕️ **Commands (type `>`)**  
-  Type `>` to list commands: sort the current window's tabs by **URL**, **domain**, **title**, or **last accessed**, close groups of tabs, move groups of tabs to a new window, reload every tab in the window, pop the current tab out into its own window, view it in full screen, copy its URL, search Hacker News for discussions of it, or open the settings page. Type more after `>` to filter, for example `>dom`, `>close`, `>move`, `>reload` or `>copy`.
+  Type `>` to list commands: sort the current window's tabs by **URL**, **domain**, **title**, or **last accessed**, close groups of tabs, move groups of tabs to a new window, merge all windows into one, reload every tab in the window, pop the current tab out into its own window, view it in full screen, copy its URL, search Hacker News for discussions of it, or open the settings page. Type more after `>` to filter, for example `>dom`, `>close`, `>move`, `>merge`, `>reload` or `>copy`.
 
 - 🌓 **Auto Light/Dark Mode**  
   Matches your Firefox theme automatically.
@@ -100,6 +100,7 @@ The commands are grouped by type:
 - **Move** tabs from the current window into one new window. The moved tabs keep their order. If there is nothing to move, no window is opened.
   - **Move tabs to the right to a new window** and **Move tabs to the left to a new window** move the tabs on that side of the current tab.
   - **Move tabs from this domain to a new window** moves every tab on the current tab's domain, including the current tab.
+- **Merge all windows into this one** moves the tabs from all your other windows to the end of the current window, and the emptied windows close. The most recently used window's tabs come first, and each window's tabs keep their order. Pinned tabs stay pinned. Private windows are only merged with other private windows, and normal windows with normal windows. If more than 8 tabs would move, the popup asks first: choose **Yes, move** (selected, so Enter confirms) or **No, go back**. With only one window open, the command is shown greyed out with the note "Only one window is open". Filter for it with `>merge`.
 - **Reload all tabs in this window** reloads every tab in the current window, including pinned tabs. Tabs in other windows aren't reloaded. If the window has more than 8 tabs, the popup asks first: choose **Yes, reload all** (selected, so Enter confirms) or **No, go back**.
 - **Pop out current tab into a new window** moves the current tab into a window of its own. It does nothing for a pinned tab or for the only tab in a window.
 - **View current tab in full screen** puts the window into full screen, the same as pressing F11. While the window is in full screen, the command is called **Exit full screen** and puts the window back the way it was.
@@ -114,7 +115,7 @@ The commands are grouped by type:
 
 Running **Search this page on Hacker News** sends the current page's URL to hn.algolia.com, in the address of the tab it opens. Jump-Kick doesn't send anything else, and doesn't contact any site on its own. Firefox counts page URLs as "browsing activity", so Jump-Kick lists it as optional data, and Firefox asks for your permission the first time you run the command. If you say yes, the search opens. If you say no, nothing is sent and nothing opens. You can change your answer at any time in `about:addons`, on Jump-Kick's page. The settings page also shows whether you have given permission.
 
-The close and move commands never close or move pinned tabs, and sorting keeps pinned tabs in front of the others.
+The close and move commands never close or move pinned tabs, and sorting keeps pinned tabs in front of the others. Merging windows is the exception: it brings pinned tabs along and keeps them pinned.
 
 Here, `>sort` shows only the sort commands.
 

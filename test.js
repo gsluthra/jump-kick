@@ -535,6 +535,7 @@ async function main() {
       'Move tabs to the right to a new window',
       'Move tabs to the left to a new window',
       'Move tabs from this domain to a new window',
+      'Merge all windows into this one',
       'Reload all tabs in this window',
       'Pop out current tab into a new window',
       'View current tab in full screen',
@@ -569,14 +570,15 @@ async function main() {
       ['>dup', ['Close duplicate tabs']],
       ['>right', ['Close tabs to the right', 'Move tabs to the right to a new window']],
       ['>left', ['Close tabs to the left', 'Move tabs to the left to a new window']],
-      ['>move', ['Move tabs to the right to a new window', 'Move tabs to the left to a new window', 'Move tabs from this domain to a new window', 'Pop out current tab into a new window']],
+      ['>move', ['Move tabs to the right to a new window', 'Move tabs to the left to a new window', 'Move tabs from this domain to a new window', 'Merge all windows into this one', 'Pop out current tab into a new window']],
+      ['>merge', ['Merge all windows into this one']],
       ['>split', ['Move tabs to the right to a new window', 'Move tabs to the left to a new window', 'Move tabs from this domain to a new window']],
       ['>other', ['Close other tabs']],
       ['> title', ['Sort tabs by title', 'Copy title and URL']],
       ['>copy', ['Copy URL', 'Copy title and URL', 'Copy page details as Markdown']],
       ['>md', ['Copy page details as Markdown']],
       ['>pop', ['Pop out current tab into a new window']],
-      ['>window', ['Move tabs to the right to a new window', 'Move tabs to the left to a new window', 'Move tabs from this domain to a new window', 'Reload all tabs in this window', 'Pop out current tab into a new window']],
+      ['>window', ['Move tabs to the right to a new window', 'Move tabs to the left to a new window', 'Move tabs from this domain to a new window', 'Merge all windows into this one', 'Reload all tabs in this window', 'Pop out current tab into a new window']],
       ['>reload', ['Reload all tabs in this window']],
       ['>refresh', ['Reload all tabs in this window']],
       ['>full', ['View current tab in full screen']],
@@ -625,7 +627,7 @@ async function main() {
     const EXPECTED_GROUPS = [
       'Sort', 'Sort', 'Sort', 'Sort',
       'Close', 'Close', 'Close', 'Close', 'Close',
-      'Move', 'Move', 'Move',
+      'Move', 'Move', 'Move', 'Move',
       'Reload',
       'Window', 'Window',
       'Copy', 'Copy', 'Copy',
@@ -635,7 +637,7 @@ async function main() {
     const EXPECTED_ICONS = [
       'sort', 'sort', 'sort', 'sort',
       'close', 'close', 'close', 'close', 'close',
-      'moveWindow', 'moveWindow', 'moveWindow',
+      'moveWindow', 'moveWindow', 'moveWindow', 'moveWindow',
       'reload',
       'popOut', 'fullscreen',
       'copy', 'copy', 'copy',
@@ -2063,8 +2065,10 @@ async function main() {
       const titles = rows.map(r => r.title);
       const greyed = rows.filter(r => r.unavailable).map(r => r.title);
 
+      // The arrow keys skip greyed-out rows, so count only the ones that can be selected
       const before = titles.indexOf('Copy page details as Markdown');
-      for (let i = 0; i < before; i++) await pressKey(driver, 'ArrowDown');
+      const steps = before - greyed.filter(t => titles.indexOf(t) < before).length;
+      for (let i = 0; i < steps; i++) await pressKey(driver, 'ArrowDown');
       const startTitle = await driver.executeScript(() =>
         document.querySelector('#results li.selected .command-title')?.textContent);
       await pressKey(driver, 'ArrowDown');
@@ -2076,7 +2080,8 @@ async function main() {
 
       const name = 'On a page that can\'t be searched for, ">" lists the Hacker News command greyed out and the arrow keys skip it';
       if (JSON.stringify(titles) === JSON.stringify(ALL_COMMANDS) &&
-          JSON.stringify(greyed) === JSON.stringify(['Search this page on Hacker News']) &&
+          // Only one window is open here, so "Merge all windows" is greyed out too
+          JSON.stringify(greyed) === JSON.stringify(['Merge all windows into this one', 'Search this page on Hacker News']) &&
           startTitle === 'Copy page details as Markdown' && down === 'Open settings' &&
           up === 'Copy page details as Markdown')
         results.pass(name);
@@ -2123,7 +2128,9 @@ async function main() {
       for (const q of ['>hn', '>hacker', '>news']) found[q] = await commandTitlesFor(q);
       const all = await commandTitlesFor('>');
       const i = all.indexOf(HN_TITLE);
-      const greyed = await driver.executeScript(() => document.querySelectorAll('#results li.unavailable').length);
+      const greyed = await driver.executeScript((title) =>
+        [...document.querySelectorAll('#results li.unavailable .command-title')]
+          .filter(el => el.textContent === title).length, HN_TITLE);
 
       if (Object.values(found).every(list => list.includes(HN_TITLE)) && greyed === 0 &&
           i > 0 && all[i - 1] === 'Copy page details as Markdown' && all[i + 1] === 'Open settings')
@@ -2805,6 +2812,188 @@ async function main() {
       } catch (e) {
         results.error(c.name, e);
       }
+    }
+
+    console.log('----- Merging Windows -----');
+
+    // Opens a window for each list of specs and waits for its pages to load. Pinned specs
+    // are pinned. Returns the new window ids, in order. Runs in the popup page.
+    const OPEN_WINDOWS = async (windowSpecs) => {
+      const wait = (ms) => new Promise(r => setTimeout(r, ms));
+      const ids = [];
+      for (const specs of windowSpecs) {
+        const win = await browser.windows.create({ url: specs.map(s => s.url) });
+        for (let i = 0; i < 50; i++) {
+          const tabs = await browser.tabs.query({ windowId: win.id });
+          if (tabs.length === specs.length && tabs.every(t => t.status === 'complete')) break;
+          await wait(200);
+        }
+        const tabs = await browser.tabs.query({ windowId: win.id });
+        for (let i = 0; i < specs.length; i++) {
+          if (specs[i].pinned) await browser.tabs.update(tabs[i].id, { pinned: true });
+        }
+        ids.push(win.id);
+      }
+      return ids;
+    };
+
+    // Labels a tab as its URL path, with "*" when pinned and "^" when active
+    const LABEL = (t) => `${t.url.startsWith('http') ? new URL(t.url).pathname.slice(1) : 'popup'}${t.pinned ? '*' : ''}${t.active ? '^' : ''}`;
+
+    // With only the popup's window open, the command is greyed out with a note, and the
+    // arrow keys skip it. With a second window open, it can be selected.
+    try {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      const windowsOpen = await driver.executeScript(async () => (await browser.windows.getAll()).length);
+      await setSearchQuery(driver, '>merge');
+      const alone = await driver.executeScript(() => {
+        const li = document.querySelector('#results li.command');
+        return { unavailable: li.classList.contains('unavailable'), reason: li.querySelector('.command-reason')?.textContent };
+      });
+      const aloneSelected = await getSelectedIndex(driver);
+
+      const [other] = await driver.executeScript(`return (${OPEN_WINDOWS})(arguments[0])`, [[page('merge-x')]]);
+      await driver.navigate().refresh();
+      await sleep(1500);
+      await setSearchQuery(driver, '>merge');
+      const withOther = await driver.executeScript(() =>
+        document.querySelector('#results li.command').classList.contains('unavailable'));
+      const otherSelected = await getSelectedIndex(driver);
+      await driver.executeScript((id) => browser.windows.remove(id), other);
+      await sleep(500);
+
+      const name = 'With one window open, "Merge all windows" is greyed out and can\'t be selected, and with two it can';
+      if (windowsOpen === 1 && alone.unavailable && alone.reason === 'Only one window is open' && aloneSelected === -1 &&
+          !withOther && otherSelected === 0)
+        results.pass(name);
+      else
+        results.fail(name, JSON.stringify({ windowsOpen, alone, aloneSelected, withOther, otherSelected }));
+
+    } catch (e) {
+      results.error('"Merge all windows" greyed out with one window', e);
+    }
+
+    // Two windows are merged into the popup's window. Window B was used last, so its tabs
+    // come first. A's pinned tab stays pinned, after the window's own pinned tabs.
+    try {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      const r = await driver.executeScript(`
+        const OPEN_WINDOWS = ${OPEN_WINDOWS};
+        const LABEL = ${LABEL};
+        const specs = arguments[0];
+        return (async () => {
+          const wait = (ms) => new Promise(r => setTimeout(r, ms));
+          const self = await browser.tabs.getCurrent();
+          const before = (await browser.tabs.query({ windowId: self.windowId })).map(t => t.id);
+          const [a, b] = await OPEN_WINDOWS(specs);
+          for (const id of [a, b, self.windowId]) {
+            await browser.windows.update(id, { focused: true });
+            await wait(500);
+          }
+          await mergeAllWindows(self.windowId);
+          await wait(1500);
+
+          const tabs = await browser.tabs.query({ windowId: self.windowId });
+          const added = tabs.filter(t => !before.includes(t.id));
+          const pinnedEnd = tabs.filter(t => t.pinned).pop();
+          const windows = (await browser.windows.getAll()).map(w => w.id);
+          const result = {
+            added: added.map(LABEL).join(','),
+            lastPinned: pinnedEnd ? LABEL(pinnedEnd) : null,
+            addedAtEnd: tabs.slice(tabs.length - added.filter(t => !t.pinned).length).every(t => added.includes(t)),
+            windowsLeft: windows.filter(id => id === a || id === b).length,
+            selfActive: (await browser.tabs.get(self.id)).active
+          };
+          await browser.tabs.remove(added.map(t => t.id));
+          return result;
+        })();
+      `, [[page('a1', true), page('a2'), page('a3')], [page('b1'), page('b2')]]);
+
+      const name = 'Merge all windows moves the other windows\' tabs in, most recently used window first, pinned tabs staying pinned, and closes the windows';
+      if (r.added === 'a1*,b1,b2,a2,a3' && r.lastPinned === 'a1*' && r.addedAtEnd &&
+          r.windowsLeft === 0 && r.selfActive)
+        results.pass(name);
+      else
+        results.fail(name, JSON.stringify(r));
+
+    } catch (e) {
+      results.error('Merge all windows', e);
+    }
+
+    // Moving more than 8 tabs asks first, and Enter on "Yes, move 9 tabs" moves them
+    try {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      const specs = Array.from({ length: 9 }, (_, i) => page(`m${i + 1}`));
+      const [other] = await driver.executeScript(`return (${OPEN_WINDOWS})(arguments[0])`, [specs]);
+      await driver.executeScript(() => { window.close = () => {}; });
+      await driver.executeScript(async () => {
+        const self = await browser.tabs.getCurrent();
+        await browser.windows.update(self.windowId, { focused: true });
+      });
+      await driver.executeScript(() => { mergeAllWindows(); });
+      await sleep(500);
+      const rows = await driver.executeScript(() =>
+        Array.from(document.querySelectorAll('#results li .command-title')).map(el => el.textContent));
+      const stillOpen = await driver.executeScript(async (id) => (await browser.tabs.query({ windowId: id })).length, other);
+      await pressKey(driver, 'Enter');
+      await sleep(1500);
+      const after = await driver.executeScript(async (id) => {
+        const self = await browser.tabs.getCurrent();
+        const moved = (await browser.tabs.query({ windowId: self.windowId })).filter(t => /\/m\d$/.test(t.url));
+        const otherOpen = (await browser.windows.getAll()).some(w => w.id === id);
+        await browser.tabs.remove(moved.map(t => t.id));
+        return { moved: moved.length, otherOpen };
+      }, other);
+
+      const name = 'Merging 9 tabs asks first, and Enter moves them';
+      if (JSON.stringify(rows) === JSON.stringify(['Yes, move 9 tabs', 'No, go back']) && stillOpen === 9 &&
+          after.moved === 9 && !after.otherOpen)
+        results.pass(name);
+      else
+        results.fail(name, JSON.stringify({ rows, stillOpen, after }));
+
+    } catch (e) {
+      results.error('Merging 9 tabs asks first', e);
+    }
+
+    // Private windows are never merged with normal windows, and the other way round. The
+    // test profile can't open private windows, so the windows are stand-ins.
+    try {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      const r = await driver.executeScript(async () => {
+        const fake = [
+          { id: 1, incognito: false, tabs: [] }, { id: 2, incognito: false, tabs: [] },
+          { id: 3, incognito: true, tabs: [] }, { id: 4, incognito: true, tabs: [] }
+        ];
+        const { get, getAll } = browser.windows;
+        let asked = null;
+        browser.windows.get = async (id) => fake.find(w => w.id === id);
+        browser.windows.getAll = async (info) => { asked = info; return fake; };
+        try {
+          return {
+            fromNormal: (await windowsToMerge(1)).map(w => w.id),
+            fromPrivate: (await windowsToMerge(3)).map(w => w.id),
+            asked
+          };
+        } finally {
+          browser.windows.get = get;
+          browser.windows.getAll = getAll;
+        }
+      });
+
+      const name = 'Merge all windows only takes tabs from normal windows of the same kind, private or not';
+      if (JSON.stringify(r.fromNormal) === '[2]' && JSON.stringify(r.fromPrivate) === '[4]' &&
+          JSON.stringify(r.asked.windowTypes) === '["normal"]')
+        results.pass(name);
+      else
+        results.fail(name, JSON.stringify(r));
+
+    } catch (e) {
+      results.error('Merge all windows and private windows', e);
     }
 
     console.log('----- Reloading Tabs -----');
