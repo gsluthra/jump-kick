@@ -435,7 +435,34 @@ function showStatus(message) {
 
 const commandHints = document.getElementById("commandHints");
 
-searchInput.addEventListener("input", showSearchResults);
+// When ">" or "*" is typed after other text, moves it to the front of the search box, so
+// "move" followed by ">" becomes ">move". It replaces a prefix that is already there.
+// Only typed characters are moved: pasted text that contains one is searched as it is.
+function movePrefixToFront(e) {
+  if (e.inputType !== "insertText") return;
+  const isPrefix = e.data === COMMAND_PREFIX || (e.data === BOOKMARK_PREFIX && bookmarksEnabled);
+  if (!isPrefix) return;
+
+  const { value, selectionStart: caret } = searchInput;
+  const before = value.slice(0, caret - 1);
+  let text = (before + value.slice(caret)).trimStart();
+  const hasPrefix = isCommandQuery(text) || isBookmarkQuery(text);
+
+  // Typed at the start already, so leave the text and the cursor as they are
+  if (!before.trim() && !hasPrefix) return;
+
+  if (hasPrefix) text = text.slice(1);
+
+  // Setting searchInput.value would clear the undo history. This keeps it, so undo brings
+  // back the text as it was typed. It also leaves the cursor at the end.
+  searchInput.select();
+  document.execCommand("insertText", false, e.data + text);
+}
+
+searchInput.addEventListener("input", (e) => {
+  movePrefixToFront(e);
+  showSearchResults();
+});
 
 searchInput.addEventListener("keydown", (e) => {
   if (e.key === "ArrowDown") {

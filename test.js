@@ -758,6 +758,105 @@ async function main() {
       results.error('Queries without ">" show no commands', e);
     }
 
+    // Typing a prefix after other text moves it to the front. Real key presses are used,
+    // because only typed characters are moved. "|" marks the cursor.
+    const typeInSearch = async (start, keys) => {
+      await driver.executeScript((text) => {
+        const input = document.getElementById('search');
+        input.focus();
+        input.value = text.replace('|', '');
+        input.setSelectionRange(text.indexOf('|'), text.indexOf('|'));
+      }, start);
+      return typeInSearchKeepingText(keys);
+    };
+    const typeInSearchKeepingText = async (keys) => {
+      await driver.findElement(By.id('search')).sendKeys(keys);
+      await sleep(200);
+      return driver.executeScript(() => {
+        const { value, selectionStart } = document.getElementById('search');
+        return `${value.slice(0, selectionStart)}|${value.slice(selectionStart)}`;
+      });
+    };
+
+    try {
+      const cases = [
+        ['move|', '>', '>move|'],
+        ['mo|ve', '>', '>move|'],
+        ['|move', '>', '>|move'],
+        ['| bar', '>', '>| bar'],
+        ['*|', '>', '>|'],
+        ['|', '>move', '>move|'],
+        ['|', 'move>tab', '>movetab|'],
+        ['*move|', '>', '>move|'],
+        ['>move|', '>', '>move|'],
+        ['jira|', '*', '*jira|'],
+        ['>jira|', '*', '*jira|'],
+        ['|>jira', '*', '*jira|'],
+        ['move|', 'd', 'moved|']
+      ];
+      const wrong = [];
+      for (const [start, keys, expected] of cases) {
+        const actual = await typeInSearch(start, keys);
+        if (actual !== expected) wrong.push({ start, keys, expected, actual });
+      }
+
+      if (wrong.length === 0) results.pass('Typing ">" or "*" after other text moves it to the front');
+      else results.fail('Typing ">" or "*" after other text moves it to the front', JSON.stringify(wrong));
+    } catch (e) {
+      results.error('Typing ">" or "*" after other text moves it to the front', e);
+    }
+
+    try {
+      await setSearchQuery(driver, '>move');
+      const expected = (await getCommandRows()).titles;
+      await setSearchQuery(driver, 'move');
+      const before = (await getCommandRows()).titles;
+      await typeInSearch('move|', '>');
+      const after = (await getCommandRows()).titles;
+
+      if (before.length === 0 && expected.length > 0 && JSON.stringify(after) === JSON.stringify(expected))
+        results.pass('Typing ">" after "move" shows the commands matching "move"');
+      else
+        results.fail('Typing ">" after "move" shows the commands matching "move"',
+          JSON.stringify({ before, after, expected }));
+    } catch (e) {
+      results.error('Typing ">" after "move" shows the commands matching "move"', e);
+    }
+
+    // Undo brings back the text as it was typed, and doesn't move the prefix again
+    try {
+      const moved = await typeInSearch('move|', '>');
+      const undone = await typeInSearchKeepingText(Key.chord(IS_MAC ? Key.META : Key.CONTROL, 'z'));
+
+      if (moved === '>move|' && undone.replace('|', '') === 'move>')
+        results.pass('Undo brings back the text from before the prefix was moved');
+      else
+        results.fail('Undo brings back the text from before the prefix was moved', JSON.stringify({ moved, undone }));
+    } catch (e) {
+      results.error('Undo brings back the text from before the prefix was moved', e);
+    }
+
+    // The paste is simulated so the test doesn't overwrite the clipboard
+    try {
+      const shown = {};
+      for (const [value, data] of [['Docs > API', 'Docs > API'], ['Docs >', '>']]) {
+        const after = await driver.executeScript((v, d) => {
+          const input = document.getElementById('search');
+          input.value = v;
+          input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: d }));
+          return input.value;
+        }, value, data);
+        await sleep(200);
+        const { titles } = await getCommandRows();
+        if (after !== value || titles.length > 0) shown[value] = { after, titles };
+      }
+
+      if (Object.keys(shown).length === 0) results.pass('Pasted text containing ">" is still a tab search');
+      else results.fail('Pasted text containing ">" is still a tab search', JSON.stringify(shown));
+    } catch (e) {
+      results.error('Pasted text containing ">" is still a tab search', e);
+    }
+
     // No match after ">" shows a placeholder row, and Enter on it does nothing
     try {
       await driver.get(popupUrl);
@@ -3405,6 +3504,14 @@ async function main() {
       const plain = await getResultRows();
       await setSearchQuery(driver, '*quokka');
       const star = await getResultRows();
+      // A "*" typed after other text stays where it is
+      await driver.executeScript(() => {
+        const input = document.getElementById('search');
+        input.focus();
+        input.value = 'quokka';
+      });
+      await driver.findElement(By.id('search')).sendKeys('*');
+      const typedStar = await driver.executeScript(() => document.getElementById('search').value);
       const placeholder = await driver.executeScript(() => document.getElementById('search').placeholder);
       await driver.executeScript(() => browser.storage.local.remove('bookmarksEnabled'));
       await driver.navigate().refresh();
@@ -3413,11 +3520,12 @@ async function main() {
 
       if (plain.map(r => r.kind).join() === 'web-search' &&
           star.length === 1 && star[0].kind === 'bookmark-notice' && star[0].title === 'Bookmark search is turned off' &&
+          typedStar === 'quokka*' &&
           !placeholder.includes('*') && placeholderOn.includes('* for bookmarks'))
         results.pass('Turning off the bookmarks setting hides bookmarks');
       else
         results.fail('Turning off the bookmarks setting hides bookmarks',
-          JSON.stringify({ plain, star, placeholder, placeholderOn }));
+          JSON.stringify({ plain, star, typedStar, placeholder, placeholderOn }));
     } catch (e) {
       results.error('Turning off the bookmarks setting hides bookmarks', e);
     }

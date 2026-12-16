@@ -64,6 +64,7 @@ You can change this anytime:
 2. Start typing part of a tab’s title or URL (the part before any `?` or `#`)  
    - Or type `>` to see commands, and keep typing to filter them (for example `>title`)
    - Or type `*` to search only your bookmarks (for example `*jira`)
+   - If you already typed something, type `>` or `*` after it to switch: `move` followed by `>` becomes `>move`
 3. Use ↑ ↓ arrow keys to select  
 4. Press **Enter** to jump
 
