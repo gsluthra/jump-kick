@@ -1,6 +1,7 @@
 const toggle = document.getElementById("highlightToggle");
 const hnSearchToggle = document.getElementById("hnSearchToggle");
 const bookmarksToggle = document.getElementById("bookmarksToggle");
+const maxBookmarksSelect = document.getElementById("maxBookmarks");
 
 const searchModeInputs = document.querySelectorAll('input[name="searchMode"]');
 const tabScopeInputs = document.querySelectorAll('input[name="tabScope"]');
@@ -9,10 +10,12 @@ const webSearchPrefixInputs = document.querySelectorAll('input[name="webSearchPr
 // Load settings
 async function loadSettings() {
   const stored = await browser.storage.local.get(
-    ["highlightEnabled", "searchMode", "hnSearchEnabled", "tabScope", "bookmarksEnabled", "webSearchPrefix"]);
+    ["highlightEnabled", "searchMode", "hnSearchEnabled", "tabScope", "bookmarksEnabled", "maxBookmarks", "webSearchPrefix"]);
   toggle.checked = stored.highlightEnabled || false;
   hnSearchToggle.checked = stored.hnSearchEnabled !== false; // on unless turned off
   bookmarksToggle.checked = stored.bookmarksEnabled !== false; // on unless turned off
+  maxBookmarksSelect.value = String(stored.maxBookmarks || 5);
+  maxBookmarksSelect.disabled = !bookmarksToggle.checked;
 
   const mode = stored.searchMode === "exact" ? "exact" : "fuzzy";
   searchModeInputs.forEach(input => { input.checked = input.value === mode; });
@@ -52,7 +55,12 @@ hnSearchToggle.addEventListener("change", async () => {
 });
 
 bookmarksToggle.addEventListener("change", async () => {
+  maxBookmarksSelect.disabled = !bookmarksToggle.checked;
   await browser.storage.local.set({ bookmarksEnabled: bookmarksToggle.checked });
+});
+
+maxBookmarksSelect.addEventListener("change", async () => {
+  await browser.storage.local.set({ maxBookmarks: Number(maxBookmarksSelect.value) });
 });
 
 // Explains whether the extension may read the bookmarks. The "bookmarks" permission is

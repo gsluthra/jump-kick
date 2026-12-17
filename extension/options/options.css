@@ -131,3 +131,25 @@ h1 {
 .setting.option {
   margin-top: 12px;
 }
+
+/* A setting that belongs to the checkbox above it, lined up with the checkbox's text */
+.sub-setting {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 0 39px;
+  font-size: 14px;
+}
+
+.sub-setting select {
+  padding: 4px 8px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.sub-setting select:disabled {
+  opacity: 0.5;
+}

@@ -136,11 +136,21 @@
             <div>
             <div class="setting-title">Search bookmarks</div>
             <div class="setting-desc">
-                Lists up to 5 matching bookmarks below the matching tabs. Start a search with <code>*</code> to search only bookmarks. Bookmarks that are already open in a tab are not listed.
+                Lists matching bookmarks below the matching tabs. Start a search with <code>*</code> to search only bookmarks. Bookmarks that are already open in a tab are only listed in a <code>*</code> search.
             </div>
             <div class="setting-desc" id="bookmarksPermissionStatus"></div>
             </div>
         </label>
+
+        <div class="sub-setting">
+            <label for="maxBookmarks">Bookmarks to show, at most</label>
+            <select id="maxBookmarks">
+                <option value="5">5</option>
+                <option value="10">10</option>
+                <option value="20">20</option>
+                <option value="50">50</option>
+            </select>
+        </div>
 
         <hr class="divider">
 
