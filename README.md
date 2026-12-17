@@ -37,8 +37,8 @@ Hit a shortcut, type a few letters, and *kick* straight to the tab you want.
 - 🎯 **Optional Match Highlighting**  
   Highlight matched characters (can be toggled in Settings).
 
-- 🌐 **Web search fallback**  
-  If no open tab matches your query, you can open a row to search the web with Firefox’s default search engine.
+- 🌐 **Web Search (type `?`)**  
+  Type `?` to search the web, for example `?tides`. Firefox’s default search engine comes first, with your other search engines below it. If no open tab matches a normal search, the web search is offered as well. See [Searching the web](#searching-the-web).
 
 - 🚀 **Zero Distractions**  
   No tracking. Tab search runs locally; choosing the web-search row uses your normal search (same as the address bar).
@@ -64,7 +64,8 @@ You can change this anytime:
 2. Start typing part of a tab’s title or URL (the part before any `?` or `#`)  
    - Or type `>` to see commands, and keep typing to filter them (for example `>title`)
    - Or type `*` to search only your bookmarks (for example `*jira`)
-   - If you already typed something, type `>` or `*` after it to switch: `move` followed by `>` becomes `>move`
+   - Or type `?` to search the web (for example `?tides`)
+   - If you already typed something, type `>`, `*` or `?` after it to switch: `move` followed by `>` becomes `>move`. For `?`, you can turn this off in the settings
 3. Use ↑ ↓ arrow keys to select  
 4. Press **Enter** to jump
 
@@ -146,7 +147,11 @@ Bookmarks are searched the same way as tabs, using the Fuzzy or Exact search mod
 
 Jump-Kick only reads your bookmarks once you allow it. Until then, a `*` search, or a search that matches no tabs, shows a **Search your bookmarks too** row. Choose it and Firefox asks whether Jump-Kick may read your bookmarks. Your bookmarks stay in Firefox and are not sent anywhere. You can withdraw the permission at any time in `about:addons`, on Jump-Kick's page, and you can turn bookmark search off in the settings.
 
-### Web search when no tab matches
+### Searching the web
+
+Start the search with `?` to search the web, for example `?tides`, and press **Enter**. The first row, already selected, uses Firefox's default search engine. In a private window that row says "the web" instead of the engine's name, because Firefox can use a different default there. The rows below it are the other search engines set up in Firefox, so press ↓ to pick one of those instead. You can add or remove engines, and change the default, in Firefox's own search settings. This works even when open tabs match what you typed. Everything after the `?` is searched as you typed it, so `>`, `*` and `?` have no special meaning there.
+
+Typing `?` after other text also switches to a web search, so `tides` followed by `?` becomes `?tides`. If you often type question marks when searching for tabs, choose **Only at the start** in the settings, and a `?` typed after other text stays part of the tab search.
 
 If none of your open tabs match, the popup offers to search the web for what you typed, using Firefox's default search engine. When bookmarks match, the web search row comes after them.
 
@@ -154,7 +159,7 @@ If none of your open tabs match, the popup offers to search the web for what you
 
 ### Settings
 
-The settings page shows your keyboard shortcut and lets you choose the search mode (Fuzzy or Exact), choose whether the popup shows tabs from all windows or only the current one, turn match highlighting on or off, turn bookmark search on or off, and hide the "Search this page on Hacker News" command.
+The settings page shows your keyboard shortcut and lets you choose the search mode (Fuzzy or Exact), choose whether the popup shows tabs from all windows or only the current one, choose whether `?` starts a web search anywhere in the search box or only at the start, turn match highlighting on or off, turn bookmark search on or off, and hide the "Search this page on Hacker News" command.
 
 <img src="screenshots/3_preferences-screenshot3.jpg" alt="The settings page" width="536">
 
@@ -172,6 +177,7 @@ Available options:
 
 - Search mode: **Fuzzy** (default) or **Exact**
 - Tabs to show: **All windows** (default) or **Current window only**. With **Current window only**, the popup lists and searches only the tabs of the window you opened it from. Commands such as sort, close, move and reload always act on the current window either way.
+- Typing `?` to search the web: **Anywhere** (default) or **Only at the start**
 - Toggle highlighting of matched search characters
 - Turn **Search bookmarks** on or off (on by default)
 - Show or hide the **Search this page on Hacker News** command (shown by default)
@@ -230,7 +236,7 @@ This extension is built using the Firefox WebExtensions API.
 
 Main components (under `extension/`):
 
-- `extension/popup/` — Popup UI (`popup.html`, `popup.css`, and the scripts `popup.js`, `search.js`, `bookmarks.js`, `commands.js`, `tab-actions.js` and `hn-search.js`)  
+- `extension/popup/` — Popup UI (`popup.html`, `popup.css`, and the scripts `popup.js`, `search.js`, `bookmarks.js`, `commands.js`, `tab-actions.js`, `hn-search.js` and `web-search.js`)  
 - `extension/background/` — Keyboard shortcut + tooltip (`background.js`)  
 - `extension/options/` — Settings page (`options.html`, `options.js`, `options.css`)  
 - `fuse.min.js` (in `extension/popup/`) — Fuse.js fuzzy search library

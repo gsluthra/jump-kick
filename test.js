@@ -388,6 +388,38 @@ async function main() {
       results.error('Tabs to show defaults to All windows and remembers the choice', e);
     }
 
+    // Where "?" starts a web search: anywhere by default, and the choice is saved
+    try {
+      const read = async () => {
+        await driver.get(optionsUrl);
+        await sleep(1000);
+        return driver.executeScript(() => ({
+          anywhere: document.getElementById('webSearchPrefixAnywhere').checked,
+          start: document.getElementById('webSearchPrefixStart').checked
+        }));
+      };
+      const choose = async (id) => {
+        await driver.findElement(By.id(id)).click();
+        await sleep(300);
+        return driver.executeScript(async () =>
+          (await browser.storage.local.get('webSearchPrefix')).webSearchPrefix);
+      };
+      const initial = await read();
+      const saved = await choose('webSearchPrefixStart');
+      const reloaded = await read();
+      const restored = await choose('webSearchPrefixAnywhere');
+      await driver.executeScript(() => browser.storage.local.remove('webSearchPrefix'));
+
+      const name = 'The "?" setting defaults to Anywhere and remembers the choice';
+      if (initial.anywhere && !initial.start && saved === 'start' &&
+          !reloaded.anywhere && reloaded.start && restored === 'anywhere')
+        results.pass(name);
+      else
+        results.fail(name, JSON.stringify({ initial, saved, reloaded, restored }));
+    } catch (e) {
+      results.error('The "?" setting defaults to Anywhere and remembers the choice', e);
+    }
+
     // Hacker News command setting: on by default, and the choice is saved
     try {
       await driver.executeScript(() => browser.storage.local.remove('hnSearchEnabled'));
@@ -792,7 +824,13 @@ async function main() {
         ['jira|', '*', '*jira|'],
         ['>jira|', '*', '*jira|'],
         ['|>jira', '*', '*jira|'],
-        ['move|', 'd', 'moved|']
+        ['move|', 'd', 'moved|'],
+        ['tides|', '?', '?tides|'],
+        ['>tides|', '?', '?tides|'],
+        ['*tides|', '?', '?tides|'],
+        ['|?tides', '>', '>tides|'],
+        // Inside a web search the characters stay where they are typed
+        ['|', '?5 * 3 > 10?', '?5 * 3 > 10?|']
       ];
       const wrong = [];
       for (const [start, keys, expected] of cases) {
@@ -800,10 +838,10 @@ async function main() {
         if (actual !== expected) wrong.push({ start, keys, expected, actual });
       }
 
-      if (wrong.length === 0) results.pass('Typing ">" or "*" after other text moves it to the front');
-      else results.fail('Typing ">" or "*" after other text moves it to the front', JSON.stringify(wrong));
+      if (wrong.length === 0) results.pass('Typing ">", "*" or "?" after other text moves it to the front');
+      else results.fail('Typing ">", "*" or "?" after other text moves it to the front', JSON.stringify(wrong));
     } catch (e) {
-      results.error('Typing ">" or "*" after other text moves it to the front', e);
+      results.error('Typing ">", "*" or "?" after other text moves it to the front', e);
     }
 
     try {
@@ -855,6 +893,32 @@ async function main() {
       else results.fail('Pasted text containing ">" is still a tab search', JSON.stringify(shown));
     } catch (e) {
       results.error('Pasted text containing ">" is still a tab search', e);
+    }
+
+    // With "?" set to work only at the start, it stays where it is typed after other text.
+    // The other prefixes still move.
+    try {
+      await loadPopupWithSettings(driver, popupUrl, { webSearchPrefix: 'start' });
+      const cases = [
+        ['tides|', '?', 'tides?|'],
+        ['>tides|', '?', '>tides?|'],
+        ['|tides', '?', '?|tides'],
+        ['|>tides', '?', '?tides|'],
+        ['|', '?tides', '?tides|'],
+        ['move|', '>', '>move|']
+      ];
+      const wrong = [];
+      for (const [start, keys, expected] of cases) {
+        const actual = await typeInSearch(start, keys);
+        if (actual !== expected) wrong.push({ start, keys, expected, actual });
+      }
+
+      if (wrong.length === 0) results.pass('With the "Only at the start" setting, "?" after other text is not moved');
+      else results.fail('With the "Only at the start" setting, "?" after other text is not moved', JSON.stringify(wrong));
+    } catch (e) {
+      results.error('With the "Only at the start" setting, "?" after other text is not moved', e);
+    } finally {
+      await driver.executeScript(() => browser.storage.local.remove('webSearchPrefix'));
     }
 
     // No match after ">" shows a placeholder row, and Enter on it does nothing
@@ -1018,6 +1082,88 @@ async function main() {
       }
     } catch (e) {
       results.error('Web search row when no tab matches', e);
+    }
+
+    // "?" searches the web even when a tab matches. browser.search.search is replaced, so
+    // the test doesn't contact a search engine. The first row gives no engine, so Firefox
+    // uses the default one. The other engines follow, and are searched by name.
+    try {
+      await driver.executeScript(() => {
+        window.__searches = [];
+        window.__closed = false;
+        window.close = () => { window.__closed = true; };
+        browser.search.search = async (details) => { window.__searches.push(details); };
+      });
+      const readRows = () => driver.executeScript(() =>
+        Array.from(document.querySelectorAll('#results li'))
+          .map(li => ({ kind: li.className, text: li.textContent.trim() })));
+      const readState = () => driver.executeScript(() => ({ searches: window.__searches, closed: window.__closed }));
+
+      await setSearchQuery(driver, 'giraffe');
+      const tabs = await getTabRowTitles(driver);
+
+      await setSearchQuery(driver, '?');
+      const bareRows = await readRows();
+      await pressKey(driver, 'Enter');
+      await sleep(200);
+      const bareState = await readState();
+
+      if (bareRows.length === 1 && bareRows[0].kind === 'hint' && bareRows[0].text === 'Type to search the web' &&
+          bareState.searches.length === 0 && !bareState.closed)
+        results.pass('"?" on its own shows a hint and Enter does nothing');
+      else
+        results.fail('"?" on its own shows a hint and Enter does nothing', JSON.stringify({ bareRows, bareState }));
+
+      await setSearchQuery(driver, '? giraffe ');
+      const rows = await readRows();
+      await pressKey(driver, 'Enter');
+      await sleep(200);
+      const state = await readState();
+      await pressKey(driver, 'ArrowDown');
+      await pressKey(driver, 'Enter');
+      await sleep(200);
+      const second = (await readState()).searches[1];
+      const engines = await driver.executeScript(() => browser.search.get());
+      const names = [...engines.filter(e => e.isDefault), ...engines.filter(e => !e.isDefault)].map(e => e.name);
+
+      if (tabs.includes('Giraffe') && rows[0].kind === 'web-search selected' &&
+          rows.every(r => r.kind.startsWith('web-search')) &&
+          JSON.stringify(state.searches) === '[{"query":"giraffe"}]' && state.closed)
+        results.pass('"?" searches the web with the default engine, even when a tab matches');
+      else
+        results.fail('"?" searches the web with the default engine, even when a tab matches',
+          JSON.stringify({ tabs, rows, state }));
+
+      if (names.length > 1 &&
+          JSON.stringify(rows.map(r => r.text)) === JSON.stringify(names.map(n => `🔍 Search ${n} for "giraffe"`)) &&
+          second?.query === 'giraffe' && second.engine === names[1])
+        results.pass('"?" lists the other search engines below the default, and Enter searches with the selected one');
+      else
+        results.fail('"?" lists the other search engines below the default, and Enter searches with the selected one',
+          JSON.stringify({ names, rows, second }));
+    } catch (e) {
+      results.error('"?" searches the web', e);
+    }
+
+    // The whole placeholder fits in the search box, and mentions "?"
+    try {
+      const box = await driver.executeScript(() => {
+        const input = document.getElementById('search');
+        const style = getComputedStyle(input);
+        const ctx = document.createElement('canvas').getContext('2d');
+        ctx.font = `${style.fontSize} ${style.fontFamily}`;
+        return {
+          placeholder: input.placeholder,
+          textWidth: ctx.measureText(input.placeholder).width,
+          room: input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+        };
+      });
+      if (box.placeholder.includes('? for web') && box.textWidth <= box.room)
+        results.pass('Search placeholder mentions "?" and fits the search box');
+      else
+        results.fail('Search placeholder mentions "?" and fits the search box', JSON.stringify(box));
+    } catch (e) {
+      results.error('Search placeholder mentions "?" and fits the search box', e);
     }
 
     // The quoted query sits on the same line as "Search the web for", not below it.
@@ -3573,7 +3719,20 @@ async function main() {
           await browser.tabs.remove(tabs.map(t => t.id));
         });
       }
+
+      // Bookmarks that finish loading during a web search don't move the selection back to
+      // the default engine. Removing the permission makes the popup reload the bookmarks.
+      await setSearchQuery(driver, '?quokka');
+      await pressKey(driver, 'ArrowDown');
+      const selectedBefore = await getSelectedIndex(driver);
       await driver.executeScript(() => browser.permissions.remove({ permissions: ['bookmarks'] }));
+      await sleep(500);
+      const selectedAfter = await getSelectedIndex(driver);
+      if (selectedBefore === 1 && selectedAfter === 1)
+        results.pass('Reloading bookmarks keeps the selected search engine');
+      else
+        results.fail('Reloading bookmarks keeps the selected search engine',
+          JSON.stringify({ selectedBefore, selectedAfter }));
     } catch (e) {
       results.error('Remove test bookmarks', e);
     }
