@@ -26,6 +26,17 @@
   background: #1e293b;
 }
 
+:root[data-theme="dark"] #search {
+  background: #2b2b2b;
+  color: #e6e6e6;
+  border: 1px solid #475569;
+}
+
+:root[data-theme="dark"] #search::placeholder {
+  color: #a3a3a3;
+  opacity: 1;
+}
+
 :root[data-theme="dark"] li.selected {
   background-color: #2a3441;
 }
