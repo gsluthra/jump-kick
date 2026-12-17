@@ -17,7 +17,9 @@ function isBookmarkQuery(query) {
   return query.trimStart().startsWith(BOOKMARK_PREFIX);
 }
 
-const MAX_BOOKMARKS = 5; // at most this many bookmarks are listed for a search
+// At most this many bookmarks are listed for a search: the "Bookmarks to show" setting
+const DEFAULT_MAX_BOOKMARKS = 5;
+let maxBookmarks = DEFAULT_MAX_BOOKMARKS;
 const BOOKMARKS_PERMISSION = { permissions: ["bookmarks"] };
 const BOOKMARKS_SECTION = { type: "section", title: "Bookmarks" };
 
@@ -27,21 +29,24 @@ function bookmarkOnlyResults(text) {
   if (!bookmarksAllowed) return [{ type: "allowBookmarks" }];
   if (!text.trim()) return [{ type: "hint", text: "Type to search your bookmarks" }];
 
-  const bookmarks = searchBookmarks(text);
+  const bookmarks = searchBookmarks(text, { includeOpen: true });
   return bookmarks.length > 0
     ? [BOOKMARKS_SECTION, ...bookmarks]
     : [{ type: "hint", text: "No matching bookmarks" }];
 }
 
-// The best matching bookmarks for `query`, at most MAX_BOOKMARKS of them. Bookmarks are
-// searched the same way as tabs, using the fuzzy or exact search mode.
-function searchBookmarks(query) {
+// The best matching bookmarks for `query`, at most `maxBookmarks` of them. Bookmarks are
+// searched the same way as tabs, using the fuzzy or exact search mode. Bookmarks whose page
+// is open in a tab are left out unless `includeOpen` is set, because a normal search lists
+// the tab instead.
+function searchBookmarks(query, { includeOpen = false } = {}) {
   if (!bookmarksEnabled || !bookmarkFuse || !query.trim()) return [];
 
   const matched = searchMode === "exact"
     ? exactSearch(query, bookmarkEntries)
     : fuzzySearch(query, bookmarkEntries, bookmarkFuse);
-  return matched.slice(0, MAX_BOOKMARKS).map(r => ({
+  const listed = includeOpen ? matched : matched.filter(r => !r.item.isOpen);
+  return listed.slice(0, maxBookmarks).map(r => ({
     type: "bookmark",
     item: r.item.tab,
     matches: toDisplayMatches(r.matches, r.item)
@@ -72,7 +77,7 @@ function collectBookmarks(node, folders, out) {
 }
 
 // Reads the bookmarks and builds their search index. A bookmark whose page is already
-// open in a tab, in any window, is left out, because the tab is listed instead. A page
+// open in a tab, in any window, is marked with `isOpen` (see searchBookmarks). A page
 // bookmarked in several folders is listed once.
 async function loadBookmarks() {
   bookmarkEntries = [];
@@ -81,7 +86,8 @@ async function loadBookmarks() {
 
   try {
     const [tree, tabs] = await Promise.all([browser.bookmarks.getTree(), browser.tabs.query({})]);
-    const seen = new Set(tabs.map(tab => pageKey(tab.url)));
+    const openPages = new Set(tabs.map(tab => pageKey(tab.url)));
+    const seen = new Set();
     const bookmarks = [];
     for (const root of tree) collectBookmarks(root, [], bookmarks);
 
@@ -92,7 +98,7 @@ async function loadBookmarks() {
         seen.add(key);
         return true;
       })
-      .map(toSearchEntry);
+      .map(b => ({ ...toSearchEntry(b), isOpen: openPages.has(pageKey(b.url)) }));
     bookmarkFuse = new Fuse(bookmarkEntries, BOOKMARK_FUSE_OPTIONS);
   } catch (e) {
     console.error("Loading bookmarks failed", e);

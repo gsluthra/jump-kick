@@ -137,13 +137,13 @@ Here, `>re` narrows the list to the commands that match, including **Reload all 
 
 ### Searching your bookmarks
 
-When you type a search, up to 5 matching bookmarks are listed under a **Bookmarks** heading, below the matching tabs. Open tabs always come first. Each bookmark row has a star icon, the bookmark's title, its folder and URL (for example `Bookmarks Toolbar › Work · https://jira.example.com/board`) and a **Bookmark** label on the right. Press **Enter** on a bookmark to open it in a new tab next to the current one. If no tabs match, the first bookmark is selected, and the **Search the web** row is still listed below the bookmarks, in case they aren't what you were looking for.
+When you type a search, up to 5 matching bookmarks (or more, if you change this in the settings) are listed under a **Bookmarks** heading, below the matching tabs. Open tabs always come first. Each bookmark row has a star icon, the bookmark's title, its folder and URL (for example `Bookmarks Toolbar › Work · https://jira.example.com/board`) and a **Bookmark** label on the right. Press **Enter** on a bookmark to open it in a new tab next to the current one. If no tabs match, the first bookmark is selected, and the **Search the web** row is still listed below the bookmarks, in case they aren't what you were looking for.
 
 To search only bookmarks, start the search with `*`. Here, `*jump` finds a bookmark in the Work folder.
 
 <img src="screenshots/10_bookmark-search.png" alt="A bookmark found by typing &quot;*jump&quot;" width="536">
 
-Bookmarks are searched the same way as tabs, using the Fuzzy or Exact search mode. A bookmark whose page is already open in a tab is not listed, because the tab is listed instead. Only `http` and `https` bookmarks are listed, so bookmarklets, saved searches and `file:` or `about:` pages are left out.
+Bookmarks are searched the same way as tabs, using the Fuzzy or Exact search mode. In a normal search, a bookmark whose page is already open in a tab is not listed, because the tab is listed instead. A `*` search lists it, since it shows no tabs. Only `http` and `https` bookmarks are listed, so bookmarklets, saved searches and `file:` or `about:` pages are left out.
 
 #### Why Firefox asks for permission before searching bookmarks
 
@@ -163,7 +163,7 @@ If none of your open tabs match, the popup offers to search the web for what you
 
 ### Settings
 
-The settings page shows your keyboard shortcut and lets you choose the search mode (Fuzzy or Exact), choose whether the popup shows tabs from all windows or only the current one, choose whether `?` starts a web search anywhere in the search box or only at the start, turn match highlighting on or off, turn bookmark search on or off, and hide the "Search this page on Hacker News" command.
+The settings page shows your keyboard shortcut and lets you choose the search mode (Fuzzy or Exact), choose whether the popup shows tabs from all windows or only the current one, choose whether `?` starts a web search anywhere in the search box or only at the start, turn match highlighting on or off, turn bookmark search on or off, choose how many bookmarks to show, and hide the "Search this page on Hacker News" command.
 
 <img src="screenshots/3_preferences-screenshot3.jpg" alt="The settings page" width="536">
 
@@ -184,6 +184,7 @@ Available options:
 - Typing `?` to search the web: **Anywhere** (default) or **Only at the start**
 - Toggle highlighting of matched search characters
 - Turn **Search bookmarks** on or off (on by default)
+- **Bookmarks to show, at most**: 5 (default), 10, 20 or 50. This applies to normal and `*` searches.
 - Show or hide the **Search this page on Hacker News** command (shown by default)
 
 ---

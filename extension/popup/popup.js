@@ -125,11 +125,12 @@ themeQuery.addEventListener("change", applyTheme);
 
 async function loadTabs() {
   const stored = await browser.storage.local.get(
-    ["highlightEnabled", "searchMode", "hnSearchEnabled", "tabScope", "bookmarksEnabled", "webSearchPrefix"]);
+    ["highlightEnabled", "searchMode", "hnSearchEnabled", "tabScope", "bookmarksEnabled", "maxBookmarks", "webSearchPrefix"]);
   highlightEnabled = stored.highlightEnabled === true;
   searchMode = stored.searchMode === "exact" ? "exact" : "fuzzy";
   hnSearchEnabled = stored.hnSearchEnabled !== false; // on unless turned off
   bookmarksEnabled = stored.bookmarksEnabled !== false; // on unless turned off
+  maxBookmarks = stored.maxBookmarks || DEFAULT_MAX_BOOKMARKS;
   webSearchAtStartOnly = stored.webSearchPrefix === "start"; // anywhere unless changed
   bookmarksAllowed = await browser.permissions.contains(BOOKMARKS_PERMISSION);
   if (bookmarksEnabled) searchInput.placeholder = "Type tab name, > for commands, * for bookmarks, ? for web";

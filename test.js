@@ -3546,6 +3546,30 @@ async function main() {
       results.error('Matching bookmarks are listed in their own section, at most 5, with the web search last', e);
     }
 
+    // The "Bookmarks to show" setting raises the limit, in normal and "*" searches. There
+    // are seven "Quokka" bookmarks.
+    try {
+      const count = async (query) => {
+        await setSearchQuery(driver, query);
+        return (await getResultRows()).filter(r => r.kind === 'bookmark').length;
+      };
+      const before = { plain: await count('quokka'), star: await count('*quokka') };
+      await loadPopupWithSettings(driver, popupUrl, { maxBookmarks: 10 });
+      const raised = { plain: await count('quokka'), star: await count('*quokka') };
+
+      if (before.plain === 5 && before.star === 5 && raised.plain === 7 && raised.star === 7)
+        results.pass('The "Bookmarks to show" setting changes how many bookmarks are listed');
+      else
+        results.fail('The "Bookmarks to show" setting changes how many bookmarks are listed',
+          JSON.stringify({ before, raised }));
+    } catch (e) {
+      results.error('The "Bookmarks to show" setting changes how many bookmarks are listed', e);
+    } finally {
+      await driver.executeScript(() => browser.storage.local.remove('maxBookmarks'));
+      await driver.navigate().refresh();
+      await sleep(1500);
+    }
+
     // Open tabs come first, then the bookmarks. The first tab stays selected.
     try {
       await setSearchQuery(driver, 'giraffe');
@@ -3561,26 +3585,42 @@ async function main() {
       results.error('Open tabs are listed before bookmarks', e);
     }
 
-    // Bookmarks of open pages, bookmarklets and file: pages are left out, and a page
-    // bookmarked twice is listed once
+    // Bookmarks of open pages are listed in a "*" search, which shows no tabs, but left out
+    // of a normal search
     try {
       const titlesFor = async (query) => {
         await setSearchQuery(driver, query);
         return (await getResultRows()).filter(r => r.kind === 'bookmark').map(r => r.title);
       };
-      const alpaca = await titlesFor('*alpaca');
-      const bobcat = await titlesFor('*bobcat');
+      const star = { alpaca: await titlesFor('*alpaca'), bobcat: await titlesFor('*bobcat') };
+      const plain = { alpaca: await titlesFor('alpaca'), bobcat: await titlesFor('bobcat') };
+
+      if (JSON.stringify(star.alpaca) === '["Alpaca bookmarked"]' &&
+          JSON.stringify(star.bobcat) === '["Bobcat bookmarked"]' &&
+          plain.alpaca.length === 0 && plain.bobcat.length === 0)
+        results.pass('Bookmarks of open pages are listed only in a "*" search');
+      else
+        results.fail('Bookmarks of open pages are listed only in a "*" search', JSON.stringify({ star, plain }));
+    } catch (e) {
+      results.error('Bookmarks of open pages are listed only in a "*" search', e);
+    }
+
+    // Bookmarklets and file: pages are left out, and a page bookmarked twice is listed once
+    try {
+      const titlesFor = async (query) => {
+        await setSearchQuery(driver, query);
+        return (await getResultRows()).filter(r => r.kind === 'bookmark').map(r => r.title);
+      };
       const narwhal = await titlesFor('*narwhal');
       const okapi = await titlesFor('*okapi');
 
-      if (alpaca.length === 0 && bobcat.length === 0 && narwhal.length === 0 &&
-          JSON.stringify(okapi) === '["Okapi twice"]')
-        results.pass('Open pages, bookmarklets, file: pages and repeats are not listed as bookmarks');
+      if (narwhal.length === 0 && JSON.stringify(okapi) === '["Okapi twice"]')
+        results.pass('Bookmarklets, file: pages and repeats are not listed as bookmarks');
       else
-        results.fail('Open pages, bookmarklets, file: pages and repeats are not listed as bookmarks',
-          JSON.stringify({ alpaca, bobcat, narwhal, okapi }));
+        results.fail('Bookmarklets, file: pages and repeats are not listed as bookmarks',
+          JSON.stringify({ narwhal, okapi }));
     } catch (e) {
-      results.error('Open pages, bookmarklets, file: pages and repeats are not listed as bookmarks', e);
+      results.error('Bookmarklets, file: pages and repeats are not listed as bookmarks', e);
     }
 
     // Bookmarks are matched more strictly than tabs: a word with two wrong letters doesn't
@@ -3698,6 +3738,42 @@ async function main() {
           JSON.stringify({ plain, star, typedStar, placeholder, placeholderOn }));
     } catch (e) {
       results.error('Turning off the bookmarks setting hides bookmarks', e);
+    }
+
+    // The number of bookmarks to show is 5 by default, the choice is saved, and it can't be
+    // changed while bookmark search is off
+    try {
+      const read = async () => {
+        await driver.get(optionsUrl);
+        await sleep(1000);
+        return driver.executeScript(() => document.getElementById('maxBookmarks').value);
+      };
+      const initial = await read();
+      await driver.findElement(By.css('#maxBookmarks option[value="20"]')).click();
+      await sleep(300);
+      const saved = await driver.executeScript(async () =>
+        (await browser.storage.local.get('maxBookmarks')).maxBookmarks);
+      const reloaded = await read();
+      const disabled = await driver.executeScript(() => {
+        const toggle = document.getElementById('bookmarksToggle');
+        const select = document.getElementById('maxBookmarks');
+        const states = [select.disabled];
+        toggle.click();
+        states.push(select.disabled);
+        toggle.click();
+        states.push(select.disabled);
+        return states;
+      });
+      await sleep(300);
+      await driver.executeScript(() => browser.storage.local.remove(['maxBookmarks', 'bookmarksEnabled']));
+
+      if (initial === '5' && saved === 20 && reloaded === '20' && disabled.join() === 'false,true,false')
+        results.pass('Bookmarks to show defaults to 5 and remembers the choice');
+      else
+        results.fail('Bookmarks to show defaults to 5 and remembers the choice',
+          JSON.stringify({ initial, saved, reloaded, disabled }));
+    } catch (e) {
+      results.error('Bookmarks to show defaults to 5 and remembers the choice', e);
     }
 
     // The settings page has the setting, on by default, and says whether access was given
