@@ -100,10 +100,12 @@ async function loadBookmarks() {
 }
 
 // Reloads the bookmarks and shows them in the results. A confirmation shown by a command
-// is left alone.
+// is left alone, and so is a web search, where showing the results again would move the
+// selection back to the default search engine.
 async function refreshBookmarks() {
   await loadBookmarks();
-  if (searchInput.value.trim() && !isCommandQuery(searchInput.value)) showSearchResults();
+  const query = searchInput.value;
+  if (query.trim() && !isCommandQuery(query) && !isWebSearchQuery(query)) showSearchResults();
 }
 
 // Asks Firefox for access to the bookmarks. Firefox only shows the prompt when it is asked

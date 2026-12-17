@@ -90,6 +90,35 @@
 
         <hr class="divider">
 
+        <div class="setting-group">
+            <div class="setting-title">Typing <code>?</code> to search the web</div>
+            <div class="setting-desc">
+                Chooses where in the search box typing <code>?</code> switches to a web search.
+            </div>
+
+            <label class="setting option">
+                <input type="radio" name="webSearchPrefix" id="webSearchPrefixAnywhere" value="anywhere">
+                <div>
+                <div class="setting-title">Anywhere</div>
+                <div class="setting-desc">
+                    Typing <code>?</code> after other text also searches the web for that text.
+                </div>
+                </div>
+            </label>
+
+            <label class="setting option">
+                <input type="radio" name="webSearchPrefix" id="webSearchPrefixStart" value="start">
+                <div>
+                <div class="setting-title">Only at the start</div>
+                <div class="setting-desc">
+                    Typing <code>?</code> after other text keeps searching your tabs. Useful if you type question marks from page titles.
+                </div>
+                </div>
+            </label>
+        </div>
+
+        <hr class="divider">
+
         <label class="setting">
             <input type="checkbox" id="highlightToggle">
             <div>

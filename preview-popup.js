@@ -74,7 +74,14 @@ function stubBrowser({ sampleTabs, sampleBookmarks }) {
       onRemoved: { addListener: () => {} }
     },
     runtime: { openOptionsPage: noop, sendMessage: noop },
-    search: { search: noop },
+    search: {
+      search: noop,
+      get: async () => [
+        { name: 'Google', isDefault: true },
+        { name: 'DuckDuckGo', isDefault: false },
+        { name: 'Wikipedia (en)', isDefault: false }
+      ]
+    },
     bookmarks: { getTree: async () => sampleBookmarks }
   };
 }

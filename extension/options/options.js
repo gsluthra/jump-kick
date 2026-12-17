@@ -4,11 +4,12 @@ const bookmarksToggle = document.getElementById("bookmarksToggle");
 
 const searchModeInputs = document.querySelectorAll('input[name="searchMode"]');
 const tabScopeInputs = document.querySelectorAll('input[name="tabScope"]');
+const webSearchPrefixInputs = document.querySelectorAll('input[name="webSearchPrefix"]');
 
 // Load settings
 async function loadSettings() {
   const stored = await browser.storage.local.get(
-    ["highlightEnabled", "searchMode", "hnSearchEnabled", "tabScope", "bookmarksEnabled"]);
+    ["highlightEnabled", "searchMode", "hnSearchEnabled", "tabScope", "bookmarksEnabled", "webSearchPrefix"]);
   toggle.checked = stored.highlightEnabled || false;
   hnSearchToggle.checked = stored.hnSearchEnabled !== false; // on unless turned off
   bookmarksToggle.checked = stored.bookmarksEnabled !== false; // on unless turned off
@@ -18,7 +19,16 @@ async function loadSettings() {
 
   const scope = stored.tabScope === "currentWindow" ? "currentWindow" : "all";
   tabScopeInputs.forEach(input => { input.checked = input.value === scope; });
+
+  const webSearchPrefix = stored.webSearchPrefix === "start" ? "start" : "anywhere";
+  webSearchPrefixInputs.forEach(input => { input.checked = input.value === webSearchPrefix; });
 }
+
+webSearchPrefixInputs.forEach(input => {
+  input.addEventListener("change", async () => {
+    if (input.checked) await browser.storage.local.set({ webSearchPrefix: input.value });
+  });
+});
 
 tabScopeInputs.forEach(input => {
   input.addEventListener("change", async () => {

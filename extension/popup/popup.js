@@ -125,13 +125,14 @@ themeQuery.addEventListener("change", applyTheme);
 
 async function loadTabs() {
   const stored = await browser.storage.local.get(
-    ["highlightEnabled", "searchMode", "hnSearchEnabled", "tabScope", "bookmarksEnabled"]);
+    ["highlightEnabled", "searchMode", "hnSearchEnabled", "tabScope", "bookmarksEnabled", "webSearchPrefix"]);
   highlightEnabled = stored.highlightEnabled === true;
   searchMode = stored.searchMode === "exact" ? "exact" : "fuzzy";
   hnSearchEnabled = stored.hnSearchEnabled !== false; // on unless turned off
   bookmarksEnabled = stored.bookmarksEnabled !== false; // on unless turned off
+  webSearchAtStartOnly = stored.webSearchPrefix === "start"; // anywhere unless changed
   bookmarksAllowed = await browser.permissions.contains(BOOKMARKS_PERMISSION);
-  if (bookmarksEnabled) searchInput.placeholder = "Type tab name, > for commands, * for bookmarks";
+  if (bookmarksEnabled) searchInput.placeholder = "Type tab name, > for commands, * for bookmarks, ? for web";
   hnConsent = await getDataConsent();
   currentTab = (await getCurrentTab()) || null;
 
@@ -207,11 +208,7 @@ async function activateResult(result) {
   }
 
   if (result.type === "webSearch") {
-    try {
-      await browser.search.search({ query: result.query });
-    } catch (e) {
-      console.error("Web search failed", e);
-    }
+    await runWebSearch(result);
     window.close();
     return;
   }
@@ -243,7 +240,7 @@ function renderResults(results) {
       const q = result.query;
       const display = q.length > 60 ? `${q.slice(0, 60)}…` : q;
       row.textContent = "";
-      row.appendChild(document.createTextNode("🔍 Search the web for "));
+      row.appendChild(document.createTextNode(`🔍 Search ${result.engineName || "the web"} for `));
       const quoted = document.createElement("span");
       quoted.textContent = `"${display}"`;
       row.appendChild(quoted);
@@ -366,6 +363,8 @@ function searchTabs(query) {
 
   if (isBookmarkQuery(query)) return bookmarkOnlyResults(query.trimStart().slice(BOOKMARK_PREFIX.length));
 
+  if (isWebSearchQuery(query)) return webSearchOnlyResults(query.trimStart().slice(WEB_SEARCH_PREFIX.length));
+
   if (isCommandQuery(query)) {
     const commandResults = getCommandResults(query).map(cmd => ({
       type: "command",
@@ -435,18 +434,23 @@ function showStatus(message) {
 
 const commandHints = document.getElementById("commandHints");
 
-// When ">" or "*" is typed after other text, moves it to the front of the search box, so
+// When ">", "*" or "?" is typed after other text, moves it to the front of the search box, so
 // "move" followed by ">" becomes ">move". It replaces a prefix that is already there.
 // Only typed characters are moved: pasted text that contains one is searched as it is.
+// Nothing is moved inside a web search, so "?5 * 3 > 10" can be typed as it is.
 function movePrefixToFront(e) {
   if (e.inputType !== "insertText") return;
-  const isPrefix = e.data === COMMAND_PREFIX || (e.data === BOOKMARK_PREFIX && bookmarksEnabled);
+  const isPrefix = e.data === COMMAND_PREFIX || e.data === WEB_SEARCH_PREFIX ||
+    (e.data === BOOKMARK_PREFIX && bookmarksEnabled);
   if (!isPrefix) return;
 
   const { value, selectionStart: caret } = searchInput;
   const before = value.slice(0, caret - 1);
+  if (isWebSearchQuery(before)) return;
+  if (e.data === WEB_SEARCH_PREFIX && webSearchAtStartOnly && before.trim()) return;
+
   let text = (before + value.slice(caret)).trimStart();
-  const hasPrefix = isCommandQuery(text) || isBookmarkQuery(text);
+  const hasPrefix = isCommandQuery(text) || isBookmarkQuery(text) || isWebSearchQuery(text);
 
   // Typed at the start already, so leave the text and the cursor as they are
   if (!before.trim() && !hasPrefix) return;
@@ -492,4 +496,5 @@ loadTabs().then(() => {
   renderResults(currentResults);
   // Loaded after the tabs are shown, so many bookmarks don't slow down opening the popup
   refreshBookmarks();
+  loadSearchEngines();
 });
