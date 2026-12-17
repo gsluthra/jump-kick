@@ -41,7 +41,7 @@ Hit a shortcut, type a few letters, and *kick* straight to the tab you want.
   Type `?` to search the web, for example `?tides`. Firefox’s default search engine comes first, with your other search engines below it. If no open tab matches a normal search, the web search is offered as well. See [Searching the web](#searching-the-web).
 
 - 🚀 **Zero Distractions**  
-  No tracking. Tab search runs locally; choosing the web-search row uses your normal search (same as the address bar).
+  No tracking. Tab search runs locally; nothing is sent anywhere unless you choose to search the web or run the Hacker News command.
 
 ---
 
@@ -54,7 +54,7 @@ Default shortcut:
 
 You can change this anytime:
 
-**Firefox Menu → Add-ons → ⚙ Manage Extension Shortcuts**
+Open `about:addons`, click the gear icon ⚙ in the top right corner, and choose **Manage Extension Shortcuts**.
 
 ---
 
@@ -81,9 +81,9 @@ Before you type anything, the popup lists the open tabs from all your windows (o
 
 ### Dark theme
 
-The popup follows your Firefox theme, so it switches to dark colours when Firefox uses a dark theme.
+The popup follows your Firefox theme, so it switches to dark colours when Firefox uses a dark theme. Here, `gith` matches three open tabs, with matching bookmarks listed below them.
 
-<img src="screenshots/2_dark-theme-screenshot.jpg" alt="Searching tabs in the dark theme" width="536">
+<img src="screenshots/2_dark-theme-screenshot.jpg" alt="Matching tabs and bookmarks in the dark theme" width="536">
 
 ### Match highlighting
 
@@ -127,7 +127,7 @@ Here, `>sort` shows only the sort commands.
 
 <img src="screenshots/5_sort-tabs-command-options.jpg" alt="The sort commands shown after typing &quot;>sort&quot;" width="536">
 
-Typing `>` on its own lists the commands, grouped by type.
+Typing `>` on its own lists all the commands, grouped by type. Scroll down, or keep pressing ↓, to reach the last ones: **Copy page details as Markdown**, **Search this page on Hacker News** and **Open settings**.
 
 <img src="screenshots/7_command-list-light.png" alt="The command list shown after typing &quot;>&quot;, in the light theme" width="536">
 
@@ -139,7 +139,9 @@ Here, `>re` narrows the list to the commands that match, including **Reload all 
 
 When you type a search, up to 5 matching bookmarks are listed under a **Bookmarks** heading, below the matching tabs. Open tabs always come first. Each bookmark row has a star icon, the bookmark's title, its folder and URL (for example `Bookmarks Toolbar › Work · https://jira.example.com/board`) and a **Bookmark** label on the right. Press **Enter** on a bookmark to open it in a new tab next to the current one. If no tabs match, the first bookmark is selected, and the **Search the web** row is still listed below the bookmarks, in case they aren't what you were looking for.
 
-To search only bookmarks, start the search with `*`, for example `*jira`.
+To search only bookmarks, start the search with `*`. Here, `*jump` finds a bookmark in the Work folder.
+
+<img src="screenshots/10_bookmark-search.png" alt="A bookmark found by typing &quot;*jump&quot;" width="536">
 
 Bookmarks are searched the same way as tabs, using the Fuzzy or Exact search mode. A bookmark whose page is already open in a tab is not listed, because the tab is listed instead. Only `http` and `https` bookmarks are listed, so bookmarklets, saved searches and `file:` or `about:` pages are left out.
 
@@ -150,6 +152,8 @@ Jump-Kick only reads your bookmarks once you allow it. Until then, a `*` search,
 ### Searching the web
 
 Start the search with `?` to search the web, for example `?tides`, and press **Enter**. The first row, already selected, uses Firefox's default search engine. In a private window that row says "the web" instead of the engine's name, because Firefox can use a different default there. The rows below it are the other search engines set up in Firefox, so press ↓ to pick one of those instead. You can add or remove engines, and change the default, in Firefox's own search settings. This works even when open tabs match what you typed. Everything after the `?` is searched as you typed it, so `>`, `*` and `?` have no special meaning there.
+
+<img src="screenshots/9_web-search-prefix.png" alt="The search engines listed after typing &quot;?tides&quot;, with the default engine selected" width="536">
 
 Typing `?` after other text also switches to a web search, so `tides` followed by `?` becomes `?tides`. If you often type question marks when searching for tabs, choose **Only at the start** in the settings, and a `?` typed after other text stays part of the tab search.
 
@@ -204,7 +208,8 @@ Jump-Kick:
 - Does **not** collect data  
 - Reads tab titles and URLs **locally** to power search  
 - Reads your bookmarks **locally**, only after you allow it, to list them in search results  
-- If you use the **web search** row, Firefox performs that search the same way as from the address bar (your chosen search engine)
+- Sends your search to a search engine only when you choose a **web search** row. Firefox runs the search with its default engine, or with the one you pick  
+- Sends the current page's URL to hn.algolia.com only when you run **Search this page on Hacker News**. Firefox versions with built-in data consent ask for your permission first
 
 ---
 

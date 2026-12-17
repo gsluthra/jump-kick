@@ -1145,6 +1145,30 @@ async function main() {
       results.error('"?" searches the web', e);
     }
 
+    // In the dark theme the search box is dark with light text
+    try {
+      const colors = await driver.executeScript(() => {
+        const root = document.documentElement;
+        const before = root.dataset.theme;
+        const brightness = (color) => {
+          const [r, g, b] = color.match(/\d+/g).map(Number);
+          return (r * 299 + g * 587 + b * 114) / 1000;
+        };
+        const read = () => {
+          const style = getComputedStyle(document.getElementById('search'));
+          return { background: brightness(style.backgroundColor), text: brightness(style.color) };
+        };
+        root.dataset.theme = 'dark';
+        const dark = read();
+        root.dataset.theme = before;
+        return dark;
+      });
+      if (colors.background < 80 && colors.text > 180) results.pass('The search box is dark in the dark theme');
+      else results.fail('The search box is dark in the dark theme', JSON.stringify(colors));
+    } catch (e) {
+      results.error('The search box is dark in the dark theme', e);
+    }
+
     // The whole placeholder fits in the search box, and mentions "?"
     try {
       const box = await driver.executeScript(() => {
