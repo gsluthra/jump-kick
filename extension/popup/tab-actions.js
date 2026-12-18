@@ -201,6 +201,12 @@ function tabsToRight(tabs, current) {
   return tabs.filter(t => t.index > current.index);
 }
 
+// The current tab and the tabs right of it. A pinned current tab isn't in `tabs`, so
+// from a pinned tab only the unpinned tabs right of it are picked.
+function currentAndTabsToRight(tabs, current) {
+  return tabs.filter(t => t.index >= current.index);
+}
+
 function tabsToLeft(tabs, current) {
   return tabs.filter(t => t.index < current.index);
 }
