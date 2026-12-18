@@ -104,7 +104,8 @@ The commands are grouped by type:
   - **Close tabs to the right** and **Close tabs to the left** close the tabs on that side of the current tab.
   - **Close other tabs** closes every tab except the current tab.
 - **Move** tabs from the current window into one new window. The moved tabs keep their order. If there is nothing to move, no window is opened.
-  - **Move tabs to the right to a new window** and **Move tabs to the left to a new window** move the tabs on that side of the current tab.
+  - **Move tabs to the right to a new window** moves the current tab and the tabs to its right, and the current tab stays active in the new window. From the last tab, it moves just that tab. A pinned current tab stays where it is, and only the tabs to its right move.
+  - **Move tabs to the left to a new window** moves the tabs to the left of the current tab. The current tab stays where it is.
   - **Move tabs from this domain to a new window** moves every tab on the current tab's domain, including the current tab.
 - **Merge all windows into this one** moves the tabs from all your other windows to the end of the current window, and the emptied windows close. The most recently used window's tabs come first, and each window's tabs keep their order. Pinned tabs stay pinned. Private windows are only merged with other private windows, and normal windows with normal windows. If more than 8 tabs would move, the popup asks first: choose **Yes, move** (selected, so Enter confirms) or **No, go back**. With only one window open, the command is shown greyed out with the note "Only one window is open". Filter for it with `>merge`.
 - **Reload all tabs in this window** reloads every tab in the current window, including pinned tabs. Tabs in other windows aren't reloaded. If the window has more than 8 tabs, the popup asks first: choose **Yes, reload all** (selected, so Enter confirms) or **No, go back**.

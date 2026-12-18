@@ -74,7 +74,7 @@ const COMMANDS = [
     group: "move",
     title: "Move tabs to the right to a new window",
     keywords: ["move", "right", "window", "split"],
-    action: () => moveTabsToNewWindow(tabsToRight)
+    action: () => moveTabsToNewWindow(currentAndTabsToRight)
   },
   {
     id: "move-left",

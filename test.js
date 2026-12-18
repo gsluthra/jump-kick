@@ -3009,17 +3009,17 @@ async function main() {
 
     const moveCases = [
       {
-        name: 'Move tabs to the right moves the tabs right of the current tab, in order',
+        name: 'Move tabs to the right moves the current tab and the tabs right of it, in order, with the current tab active',
         specs: [page('a', true), page('b'), page('c'), page('d'), page('e')],
-        selector: 'tabsToRight',
+        selector: 'currentAndTabsToRight',
         active: 2,
-        left: 'a*,b,c^',
-        moved: ['d^,e']
+        left: 'a*,b^',
+        moved: ['c^,d,e']
       },
       {
-        name: 'Move tabs to the right moves no pinned tabs when the current tab is pinned',
+        name: 'Move tabs to the right leaves a pinned current tab and moves only the unpinned tabs right of it',
         specs: [page('a', true), page('b', true), page('c'), page('d')],
-        selector: 'tabsToRight',
+        selector: 'currentAndTabsToRight',
         active: 0,
         left: 'a*^,b*',
         moved: ['c^,d']
@@ -3041,12 +3041,12 @@ async function main() {
         moved: ['p2,p3^,p4']
       },
       {
-        name: 'Move tabs to the right does nothing for the last tab',
+        name: 'Move tabs to the right from the last tab moves just that tab',
         specs: [page('a'), page('b')],
-        selector: 'tabsToRight',
+        selector: 'currentAndTabsToRight',
         active: 1,
-        left: 'a,b^',
-        moved: []
+        left: 'a^',
+        moved: ['b^']
       },
       {
         name: 'Move tabs to the left does nothing when only pinned tabs are on the left',
