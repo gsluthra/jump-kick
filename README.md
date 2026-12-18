@@ -156,6 +156,8 @@ Start the search with `?` to search the web, for example `?tides`, and press **E
 
 <img src="screenshots/9_web-search-prefix.png" alt="The search engines listed after typing &quot;?tides&quot;, with the default engine selected" width="536">
 
+Any search engine you add to Firefox is listed under `?` too. For example, to search Hacker News stories, open Firefox's settings, go to **Search**, and under **Search Shortcuts** choose **Add**. Give it a name and the URL `https://hn.algolia.com/?query=%s&type=story`. Then type `?rust async` and pick the Hacker News row to search Hacker News for "rust async".
+
 Typing `?` after other text also switches to a web search, so `tides` followed by `?` becomes `?tides`. If you often type question marks when searching for tabs, choose **Only at the start** in the settings, and a `?` typed after other text stays part of the tab search.
 
 If none of your open tabs match, the popup offers to search the web for what you typed, using Firefox's default search engine. When bookmarks match, the web search row comes after them.
