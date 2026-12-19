@@ -38,6 +38,7 @@ There is no build step and no bundler. The files in `extension/` are loaded by F
 - Run the tests with `./run-tests.sh` (headless) or `node test.js` (shows the browser). Firefox must be installed.
 - To check how the popup looks, run `node preview-popup.js [query] [light|dark] [output.png]`. It uses Playwright to open the popup in Firefox with sample tabs and saves a screenshot. Run `npx playwright install firefox` once first.
 - To record the README demo GIF again after the popup changes, run `npm run demo`. Check the result before committing it.
+- After running the tests or a Playwright script, check that no automated Firefox was left running: `ps -axo pid,command | grep -iE "marionette|juggler|geckodriver" | grep -v grep`. Selenium starts Firefox with `--marionette` and Playwright starts it with `-juggler`. A leftover one can stop the user from opening their own Firefox. Stop only the processes your own runs started, by their process id, and leave the user's own Firefox alone (it has neither flag).
 - CI runs the same tests on every push and pull request to `main` (`.github/workflows/test.yml`).
 - Add or update a test in `test.js` for every behavior change. A fix should come with a test that fails without it.
 
