@@ -236,6 +236,25 @@ async function activateResult(result) {
   activateTab(tab);
 }
 
+// The tab's favicon, or a grey globe, like Firefox's tab bar, for a tab without one or whose
+// favicon fails to load. The globe is inline SVG so it is drawn at once: the list is rebuilt on
+// every arrow key, and an SVG image would be blank for a moment each time, which flickers.
+function createTabIcon(tab) {
+  if (!tab.favIconUrl) return createDefaultFavicon();
+  const icon = document.createElement("img");
+  icon.width = 16;
+  icon.height = 16;
+  icon.src = tab.favIconUrl;
+  icon.addEventListener("error", () => icon.replaceWith(createDefaultFavicon()), { once: true });
+  return icon;
+}
+
+function createDefaultFavicon() {
+  const globe = createCommandIcon("globe");
+  globe.classList.add("default-favicon");
+  return globe;
+}
+
 function renderResults(results) {
   resultsList.replaceChildren();
   updateSelectionBar();
@@ -338,10 +357,7 @@ function renderResults(results) {
       }
     } else {
       li.classList.add("tab");
-      const icon = document.createElement("img");
-      icon.width = 16;
-      icon.height = 16;
-      if (tab.favIconUrl) icon.src = tab.favIconUrl;
+      const icon = createTabIcon(tab);
 
       const titleSpan = document.createElement("span");
       renderHighlighted(titleSpan, tab.title || tab.url || "", result.matches, "title");

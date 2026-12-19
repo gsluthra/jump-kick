@@ -1648,7 +1648,7 @@ async function main() {
         return {
           title: titleSpan ? titleSpan.textContent : '',
           boldCount: li.querySelectorAll('b').length,
-          imgCount: li.querySelectorAll('img').length,
+          iconCount: li.querySelectorAll('img, .default-favicon').length,
           markCount: li.querySelectorAll('mark').length
         };
       });
@@ -1664,7 +1664,7 @@ async function main() {
         const ok = row &&
           row.title === HTML_TITLE &&
           row.boldCount === 0 &&
-          row.imgCount === 1 &&                       // only the favicon
+          row.iconCount === 1 &&                      // only the favicon or the globe
           (highlight ? row.markCount > 0 : row.markCount === 0);
 
         if (ok) results.pass(name);
@@ -1701,6 +1701,35 @@ async function main() {
 
     } catch (e) {
       results.error('Favicon URL stays inside the src attribute', e);
+    }
+
+    // A tab without a favicon, or whose favicon fails to load, shows the grey globe, drawn as
+    // inline SVG so it doesn't flicker when the list is redrawn. A tab with a working favicon
+    // shows its own.
+    try {
+      const icons = await driver.executeScript(async () => {
+        const good = browser.runtime.getURL('icons/icon-32.png');
+        const missing = browser.runtime.getURL('icons/no-such-icon.png');
+        renderResults([
+          { type: 'tab', item: { id: -1, windowId: -1, title: 'No icon', url: 'about:blank' }, matches: [] },
+          { type: 'tab', item: { id: -2, windowId: -1, title: 'Missing icon', url: 'about:blank', favIconUrl: missing }, matches: [] },
+          { type: 'tab', item: { id: -3, windowId: -1, title: 'Good icon', url: 'about:blank', favIconUrl: good }, matches: [] }
+        ]);
+        await new Promise(r => setTimeout(r, 500));
+        // The first element in each row after the selection box: the favicon or the globe
+        const icons = [...document.querySelectorAll('#results li')].map(li => li.querySelector('img, .default-favicon'));
+        return {
+          srcs: icons.map(el => !el ? null : el.matches('.default-favicon') ? 'globe' : el.src === good ? 'own' : el.src),
+          drawn: icons.map(el => !!el && el.getBoundingClientRect().width === 16 &&
+            (el.tagName !== 'IMG' || (el.complete && el.naturalWidth > 0)))
+        };
+      });
+
+      const name = 'A tab without a favicon, or whose favicon fails to load, shows a globe';
+      if (icons.srcs.join(',') === 'globe,globe,own' && icons.drawn.every(Boolean)) results.pass(name);
+      else results.fail(name, JSON.stringify(icons));
+    } catch (e) {
+      results.error('A tab without a favicon shows a globe', e);
     }
 
     // Reset the preference so later tests start from the default

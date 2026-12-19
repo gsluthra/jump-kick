@@ -248,6 +248,12 @@ const COMMAND_GROUPS = {
 // Outline icons drawn with the row's text colour (stroke="currentColor"), so CSS can
 // colour them per group and per theme. Each is a list of [tag, attributes] on a 24x24 grid.
 const COMMAND_ICONS = {
+  // A globe, shown for a tab without a favicon
+  globe: [
+    ["circle", { cx: "12", cy: "12", r: "10" }],
+    ["ellipse", { cx: "12", cy: "12", rx: "4", ry: "10" }],
+    ["path", { d: "M2 12h20" }]
+  ],
   // A ticked box
   selected: [
     ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }],
