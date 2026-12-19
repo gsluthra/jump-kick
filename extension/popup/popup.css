@@ -403,8 +403,9 @@ mark {
 
 li.group-selected .command-icon { color: #be185d; }
 
-/* The bar under the search box while tabs are selected: the count, a reminder that ">"
-   lists the commands for them, and a button that clears the selection */
+/* The bar under the search box while tabs are selected: the count, a reminder that Tab
+   selects the highlighted row and ">" lists the commands, and a button that clears the
+   selection */
 .selection-bar {
   display: flex;
   align-items: center;
@@ -468,4 +469,16 @@ li.in-selection .select-box {
   background: #db2777;
   border-color: #db2777;
   color: #ffffff;
+}
+
+/* Hints turned off in the settings (see applyHintsSetting in popup.js). "Set shortcut" stays,
+   because it means the popup has no keyboard shortcut. */
+:root[data-hints="hidden"] .selection-help,
+:root[data-hints="hidden"] .command-hints,
+:root[data-hints="hidden"] .shortcut-hint:not(.unset) {
+  visibility: hidden;
+}
+
+:root[data-hints="hidden"] .command-hints {
+  display: none;
 }

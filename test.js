@@ -448,6 +448,31 @@ async function main() {
       results.error('Hacker News command setting is on by default and remembers the choice', e);
     }
 
+    // Hints setting: on by default, and the choice is saved
+    try {
+      await driver.executeScript(() => browser.storage.local.remove('showHints'));
+      await driver.get(optionsUrl);
+      await sleep(1000);
+      const initial = await driver.executeScript(() => document.getElementById('hintsToggle')?.checked);
+
+      await driver.executeScript(() => document.getElementById('hintsToggle').click());
+      await sleep(300);
+      const saved = await driver.executeScript(async () =>
+        (await browser.storage.local.get('showHints')).showHints);
+
+      await driver.get(optionsUrl);
+      await sleep(1000);
+      const reloaded = await driver.executeScript(() => document.getElementById('hintsToggle').checked);
+
+      await driver.executeScript(() => browser.storage.local.remove('showHints'));
+
+      const name = 'Show hints setting is on by default and remembers the choice';
+      if (initial === true && saved === false && reloaded === false) results.pass(name);
+      else results.fail(name, JSON.stringify({ initial, saved, reloaded }));
+    } catch (e) {
+      results.error('Show hints setting is on by default and remembers the choice', e);
+    }
+
     // Shortcut display --
     try {
       const shortcut = await driver.executeScript(() =>
@@ -494,6 +519,45 @@ async function main() {
 
     } catch (e) {
       results.error('Popup header reads "Jump-Kick tab switcher"', e);
+    }
+
+    // Hints are shown by default. With the setting off, the placeholder, the shortcut in the
+    // header, the selection bar's help and the key hints under the commands are hidden.
+    try {
+      const hintState = async () => {
+        await setSearchQuery(driver, '>');
+        return driver.executeScript(() => {
+          const visible = sel => {
+            const el = document.querySelector(sel);
+            const style = getComputedStyle(el);
+            return style.visibility !== 'hidden' && style.display !== 'none';
+          };
+          return {
+            placeholder: document.getElementById('search').placeholder !== '',
+            shortcut: visible('#shortcutHint'),
+            selectionHelp: visible('.selection-help'),
+            commandHints: visible('#commandHints')
+          };
+        });
+      };
+      await loadPopupWithSettings(driver, popupUrl, {});
+      await driver.executeScript(() => browser.storage.local.remove('showHints'));
+      await driver.get(popupUrl);
+      await sleep(1500);
+      const shown = await hintState();
+      await loadPopupWithSettings(driver, popupUrl, { showHints: false });
+      const hidden = await hintState();
+      await driver.executeScript(() => browser.storage.local.remove('showHints'));
+      await driver.get(popupUrl);
+      await sleep(1500);
+
+      const name = 'Hints are shown by default and all hidden with the setting off';
+      if (Object.values(shown).every(v => v === true) && Object.values(hidden).every(v => v === false))
+        results.pass(name);
+      else
+        results.fail(name, JSON.stringify({ shown, hidden }));
+    } catch (e) {
+      results.error('Hints are shown by default and hidden with the setting off', e);
     }
 
     console.log('---- Search Tests -----');
@@ -3924,8 +3988,8 @@ async function main() {
       await sleep(300);
     }
 
-    // The selected tabs (by URL path, sorted), the search text, the selection bar's text
-    // (null when hidden) and the hint row's text (null when there is none)
+    // The selected tabs (by URL path, sorted), the search text, the selection bar's count
+    // and help text (null when hidden) and the hint row's text (null when there is none)
     async function selectionState() {
       return driver.executeScript(() => {
         const bar = document.getElementById('selectionBar');
@@ -3934,6 +3998,7 @@ async function main() {
           tabs: selectedTabs().map(t => new URL(t.url).pathname.slice(1)).sort(),
           value: document.getElementById('search').value,
           bar: bar.hidden ? null : document.getElementById('selectionCount').textContent,
+          help: bar.hidden ? null : bar.querySelector('.selection-help').textContent,
           hint: hint ? hint.textContent : null
         };
       });
@@ -3985,12 +4050,12 @@ async function main() {
       const second = await selectionState();
       await selectCleanup();
 
-      const name = 'Typing "!" after a search selects the matching unpinned tabs, clears the box, and adds to the selection';
+      const name = 'Typing "!" after a search selects the matching unpinned tabs, clears the box, adds to the selection, and the bar says Tab selects a row';
       const rowsOk = rows[0] === '## Selected' &&
         JSON.stringify(rows.slice(1, 5).sort()) === JSON.stringify(['[x] selqa-1', '[x] selqa-2', '[x] selqa-3', '[x] selqa-4']) &&
         rows[5] === '## Other tabs' && rows.slice(6).every(r => r.startsWith('[ ] '));
       if (first.tabs.join(',') === 'selqa-1,selqa-2,selqa-3,selqa-4' && first.value === '' &&
-          first.bar === '4 tabs selected' && rowsOk &&
+          first.bar === '4 tabs selected' && first.help === 'Tab selects a row · > for commands' && rowsOk &&
           second.tabs.join(',') === 'selqa-1,selqa-2,selqa-3,selqa-4,selqb-1,selqb-2' &&
           second.value === '' && second.bar === '6 tabs selected')
         results.pass(name);

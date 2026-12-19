@@ -82,6 +82,8 @@ async function loadShortcutHint() {
   if (!hint) return;
 
   hint.textContent = cmd && cmd.shortcut ? cmd.shortcut : "Set shortcut";
+  // "Set shortcut" stays visible when hints are hidden, because it means the popup has no shortcut
+  hint.classList.toggle("unset", !(cmd && cmd.shortcut));
 }
 
 loadShortcutHint();
@@ -125,9 +127,23 @@ applyTheme(themeQuery);
 themeQuery.addEventListener("change", applyTheme);
 
 
+// With hints turned off in the settings, the popup leaves out the reminders of which keys do
+// what: the search box placeholder, the shortcut in the header, the selection bar's help text
+// and the key hints under the commands. popup.css hides them while data-hints is "hidden".
+// Rows that say what just happened, such as "No matching bookmarks", are still shown.
+function applyHintsSetting(show) {
+  document.documentElement.dataset.hints = show ? "shown" : "hidden";
+  if (!show) searchInput.placeholder = "";
+}
+
+function hintsShown() {
+  return document.documentElement.dataset.hints !== "hidden";
+}
+
 async function loadTabs() {
   const stored = await browser.storage.local.get(
-    ["highlightEnabled", "searchMode", "hnSearchEnabled", "tabScope", "bookmarksEnabled", "maxBookmarks", "webSearchPrefix"]);
+    ["highlightEnabled", "searchMode", "hnSearchEnabled", "tabScope", "bookmarksEnabled", "maxBookmarks", "webSearchPrefix", "showHints"]);
+  applyHintsSetting(stored.showHints !== false); // shown unless turned off
   highlightEnabled = stored.highlightEnabled === true;
   searchMode = stored.searchMode === "exact" ? "exact" : "fuzzy";
   hnSearchEnabled = stored.hnSearchEnabled !== false; // on unless turned off
@@ -135,7 +151,7 @@ async function loadTabs() {
   maxBookmarks = stored.maxBookmarks || DEFAULT_MAX_BOOKMARKS;
   webSearchAtStartOnly = stored.webSearchPrefix === "start"; // anywhere unless changed
   bookmarksAllowed = await browser.permissions.contains(BOOKMARKS_PERMISSION);
-  if (bookmarksEnabled) searchInput.placeholder = "Type tab name, > for commands, * for bookmarks, ? for web";
+  if (bookmarksEnabled && hintsShown()) searchInput.placeholder = "Type tab name, > for commands, * for bookmarks, ? for web";
   hnConsent = await getDataConsent();
   currentTab = (await getCurrentTab()) || null;
 

@@ -166,7 +166,7 @@ You can select several tabs and then run one command on all of them, for example
 
 While tabs are selected:
 
-- A bar under the search box shows how many tabs are selected, with a **Clear** button.
+- A bar under the search box shows how many tabs are selected, a reminder that **Tab** selects a row and `>` lists the commands, and a **Clear** button.
 - Each tab row has a box, ticked for selected tabs. With nothing typed, the selected tabs are listed first, under **Selected**.
 - Press **Tab** to select or unselect the highlighted row, or Ctrl+click it (Cmd+click on macOS). Clicking a row's box does the same.
 - Press **Esc** to clear the selection. With nothing selected, Esc closes the popup as usual.
@@ -214,7 +214,7 @@ If none of your open tabs match, the popup offers to search the web for what you
 
 ### Settings
 
-The settings page shows your keyboard shortcut and lets you choose the search mode (Fuzzy or Exact), choose whether the popup shows tabs from all windows or only the current one, choose whether `?` starts a web search anywhere in the search box or only at the start, turn match highlighting on or off, turn bookmark search on or off, choose how many bookmarks to show, and hide the "Search this page on Hacker News" command.
+The settings page shows your keyboard shortcut and lets you choose the search mode (Fuzzy or Exact), choose whether the popup shows tabs from all windows or only the current one, choose whether `?` starts a web search anywhere in the search box or only at the start, turn match highlighting on or off, turn hints on or off, turn bookmark search on or off, choose how many bookmarks to show, and hide the "Search this page on Hacker News" command.
 
 <img src="screenshots/3_preferences-screenshot3.jpg" alt="The settings page" width="536">
 
@@ -234,6 +234,7 @@ Available options:
 - Tabs to show: **All windows** (default) or **Current window only**. With **Current window only**, the popup lists and searches only the tabs of the window you opened it from. Commands such as sort, close, move and reload always act on the current window either way.
 - Typing `?` to search the web: **Anywhere** (default) or **Only at the start**
 - Toggle highlighting of matched search characters
+- **Show hints**: on (default) or off
 - Turn **Search bookmarks** on or off (on by default)
 - **Bookmarks to show, at most**: 5 (default), 10, 20 or 50. This applies to normal and `*` searches.
 - Show or hide the **Search this page on Hacker News** command (shown by default)
