@@ -36,6 +36,12 @@
     autofocus
     />
 
+    <div id="selectionBar" class="selection-bar" hidden>
+      <span id="selectionCount" class="selection-count"></span>
+      <span class="selection-help">Type <kbd>&gt;</kbd> for commands on them</span>
+      <button id="clearSelection" class="clear-selection" type="button">Clear</button>
+    </div>
+
     <ul id="results"></ul>
 
     <div id="commandHints" class="command-hints" hidden>
@@ -50,6 +56,7 @@
   <script src="tab-actions.js"></script>
   <script src="hn-search.js"></script>
   <script src="web-search.js"></script>
+  <script src="selection.js"></script>
   <script src="commands.js"></script>
   <script src="popup.js"></script>
 </body>

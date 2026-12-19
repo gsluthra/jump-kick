@@ -10,7 +10,7 @@ zip -r "$OUT" \
   manifest.json \
   background/background.js \
   popup/popup.html popup/popup.css popup/fuse.min.js \
-  popup/search.js popup/bookmarks.js popup/tab-actions.js popup/hn-search.js popup/web-search.js popup/commands.js popup/popup.js \
+  popup/search.js popup/bookmarks.js popup/tab-actions.js popup/hn-search.js popup/web-search.js popup/selection.js popup/commands.js popup/popup.js \
   options/options.html options/options.js options/options.css \
   icons/icon-16.png icons/icon-32.png icons/icon-48.png icons/icon-96.png icons/icon-128.png
 

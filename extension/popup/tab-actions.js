@@ -246,10 +246,15 @@ async function getCurrentTab(windowId = browser.windows.WINDOW_ID_CURRENT) {
 async function copyCurrentTab(format) {
   const tab = await getCurrentTab();
   if (!tab) return;
+  await copyToClipboard(format(tab));
+}
 
+// Copies `text` to the clipboard, then shows whether it worked for a moment before the
+// popup closes
+async function copyToClipboard(text) {
   let message = "✓ Copied";
   try {
-    await navigator.clipboard.writeText(format(tab));
+    await navigator.clipboard.writeText(text);
   } catch (e) {
     console.error("Copy failed", e);
     message = "Couldn't copy to the clipboard";

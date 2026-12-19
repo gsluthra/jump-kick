@@ -5,7 +5,76 @@
 // global scope. Only popup.js, loaded last, runs code when it loads. The other files
 // only define functions, constants and state, and may register event listeners.
 
+// While tabs are selected (see selection.js), the command list starts with commands for
+// the selected tabs
+const hasSelection = () => tabSelection.size > 0;
+
 const COMMANDS = [
+  {
+    id: "selected-new-window",
+    group: "selected",
+    title: () => newWindowTitle(selectedTabs(), currentTab),
+    keywords: ["selected", "move", "new", "window", "split"],
+    visible: hasSelection,
+    unavailable: () => newWindowUnavailableReason(selectedTabs(), currentTab),
+    action: () => moveSelectedToNewWindow()
+  },
+  {
+    id: "selected-this-window",
+    group: "selected",
+    title: () => thisWindowTitle(selectedTabs(), currentTab),
+    keywords: ["selected", "move", "window", "merge", "gather"],
+    visible: () => hasSelection() && showThisWindowCommand(selectedTabs(), currentTab),
+    unavailable: () => thisWindowUnavailableReason(selectedTabs(), currentTab),
+    action: () => moveSelectedIntoThisWindow()
+  },
+  {
+    id: "selected-close",
+    group: "selected",
+    title: () => `Close ${countOfSelected(selectedTabs().length, selectedTabs().length)}`,
+    keywords: ["selected", "close"],
+    visible: hasSelection,
+    action: () => closeSelectedTabs()
+  },
+  {
+    id: "selected-copy-urls",
+    group: "selected",
+    title: () => `Copy the URLs of ${countOfSelected(selectedTabs().length, selectedTabs().length)}`,
+    keywords: ["selected", "copy", "url", "link", "clipboard"],
+    visible: hasSelection,
+    action: () => copySelectedTabs(tab => tab.url || "")
+  },
+  {
+    id: "selected-copy-markdown",
+    group: "selected",
+    title: () => `Copy ${countOfSelected(selectedTabs().length, selectedTabs().length)} as Markdown links`,
+    keywords: ["selected", "copy", "markdown", "md", "link", "clipboard"],
+    visible: hasSelection,
+    action: () => copySelectedTabs(markdownLink)
+  },
+  {
+    id: "selected-highlight",
+    group: "selected",
+    title: () => highlightTitle(selectedTabs(), currentTab),
+    keywords: ["selected", "highlight", "drag", "tab bar"],
+    visible: hasSelection,
+    unavailable: () => highlightUnavailableReason(selectedTabs(), currentTab),
+    action: () => highlightSelectedTabs()
+  },
+  {
+    id: "selected-clear",
+    group: "selected",
+    icon: "close",
+    title: "Clear the selection",
+    keywords: ["selected", "clear", "unselect", "deselect"],
+    visible: hasSelection,
+    action: () => {
+      tabSelection.clear();
+      searchInput.value = "";
+      showSearchResults();
+      return KEEP_OPEN;
+    }
+  },
   {
     id: "sort-url",
     group: "sort",
@@ -165,6 +234,7 @@ const COMMANDS = [
 // divider where one group ends and the next begins. A command's icon is its group's
 // icon unless the command sets its own.
 const COMMAND_GROUPS = {
+  selected: { label: "Selected", icon: "selected" },
   sort: { label: "Sort", icon: "sort" },
   close: { label: "Close", icon: "close" },
   move: { label: "Move", icon: "moveWindow" },
@@ -178,6 +248,11 @@ const COMMAND_GROUPS = {
 // Outline icons drawn with the row's text colour (stroke="currentColor"), so CSS can
 // colour them per group and per theme. Each is a list of [tag, attributes] on a 24x24 grid.
 const COMMAND_ICONS = {
+  // A ticked box
+  selected: [
+    ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2" }],
+    ["path", { d: "m9 12 2 2 4-4" }]
+  ],
   sort: [
     ["path", { d: "m21 16-4 4-4-4" }], ["path", { d: "M17 20V4" }],
     ["path", { d: "m3 8 4-4 4 4" }], ["path", { d: "M7 4v16" }]
