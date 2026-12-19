@@ -176,14 +176,16 @@ li.status {
   cursor: default;
 }
 
-li img {
+li img,
+li .default-favicon {
   margin-right: 8px;
 }
 
-/* A tab without a favicon keeps the space, but shows no empty image box, which would
-   look like a second checkbox next to the selection box */
-li img:not([src]) {
-  visibility: hidden;
+/* The grey globe for a tab without a favicon, like Firefox's tab bar */
+li .default-favicon {
+  flex: none;
+  color: #8f8f9d;
+  stroke-width: 1.5;
 }
 
 /* Tab rows show the title above the URL */

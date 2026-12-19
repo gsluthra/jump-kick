@@ -95,7 +95,7 @@ Open `about:addons`, click the gear icon ⚙ in the top right corner, and choose
 
 ### Searching your tabs
 
-Before you type anything, the popup lists the open tabs from all your windows (or only the current window, if you choose that in the settings), starting with the tab you're on and then the rest, most recently used first. The second row, the tab you used before the current one, is selected, so pressing **Enter** straight away switches back to it. Type a few letters and only the matching tabs are shown, with the first match selected. Press **Enter** to switch to the selected tab, or click the gear in the top right corner to open the settings page.
+Before you type anything, the popup lists the open tabs from all your windows (or only the current window, if you choose that in the settings), starting with the tab you're on and then the rest, most recently used first. The second row, the tab you used before the current one, is selected, so pressing **Enter** straight away switches back to it. Type a few letters and only the matching tabs are shown, with the first match selected. Press **Enter** to switch to the selected tab, or click the gear in the top right corner to open the settings page. A tab without its own icon, such as an `about:` page, shows a grey globe, as in Firefox's tab bar.
 
 <img src="screenshots/1_light-theme-screenshot.jpg" alt="Searching tabs in the light theme" width="536">
 
