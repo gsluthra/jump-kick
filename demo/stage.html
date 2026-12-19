@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    width: 1000px; height: 640px; overflow: hidden;
+    background: linear-gradient(135deg, #312e81, #7c3aed 55%, #db2777);
+    font-family: system-ui, -apple-system, sans-serif;
+    position: relative;
+  }
+  .win {
+    position: absolute; background: #f9f9fb; border-radius: 10px;
+    box-shadow: 0 20px 50px rgba(0,0,0,.35); overflow: hidden;
+  }
+  #main { left: 24px; top: 20px; width: 952px; height: 560px; }
+  #second {
+    left: 40px; top: 250px; width: 440px; height: 320px;
+    transform: translateY(40px) scale(.96); opacity: 0;
+  }
+  .strip {
+    display: flex; align-items: center; gap: 2px; height: 38px;
+    padding: 0 8px 0 70px; background: #e8e8ed; position: relative;
+  }
+  .lights { position: absolute; left: 12px; top: 13px; display: flex; gap: 7px; }
+  .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .lights i:nth-child(1) { background: #ff5f57; }
+  .lights i:nth-child(2) { background: #febc2e; }
+  .lights i:nth-child(3) { background: #28c840; }
+  .tab {
+    flex: 1 1 0; min-width: 0; height: 30px; display: flex; align-items: center; gap: 6px;
+    padding: 0 7px; border-radius: 6px; font-size: 12px; color: #3b3b45; overflow: hidden;
+    white-space: nowrap;
+  }
+  .tab img { width: 16px; height: 16px; flex: none; border-radius: 3px; }
+  .tab span { overflow: hidden; text-overflow: ellipsis; }
+  .tab.active { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  .tab.leaving { background: #fbcfe8; }
+  .toolbar {
+    height: 44px; background: #fff; display: flex; align-items: center; gap: 10px;
+    padding: 0 12px; border-bottom: 1px solid #e5e7eb;
+  }
+  .nav { color: #9ca3af; font-size: 16px; letter-spacing: 10px; }
+  .url {
+    flex: 1; height: 30px; border-radius: 6px; background: #f0f0f4; display: flex;
+    align-items: center; padding: 0 12px; font-size: 13px; color: #4b5563;
+  }
+  .ext { width: 26px; height: 26px; border-radius: 6px; display: flex; align-items: center; justify-content: center; }
+  .ext img { width: 20px; height: 20px; }
+  .ext.on { background: #e0e7ff; }
+  .page { padding: 34px 44px; }
+  .page h1 { margin: 0 0 18px; font-size: 26px; color: #111827; display: flex; align-items: center; gap: 12px; }
+  .page h1 img { width: 30px; height: 30px; border-radius: 6px; }
+  .line { height: 12px; border-radius: 6px; background: #e5e7eb; margin: 12px 0; }
+  #popup {
+    position: absolute; right: 30px; top: 98px; width: 538px; height: 470px; border: 0;
+    border-radius: 10px; box-shadow: 0 16px 40px rgba(0,0,0,.35); background: #fff;
+    display: none;
+  }
+  #keys {
+    position: absolute; left: 50%; top: 255px; transform: translateX(-50%);
+    background: rgba(17,24,39,.88); color: #fff; padding: 14px 22px; border-radius: 14px;
+    font-size: 30px; font-weight: 600; letter-spacing: 2px; display: none;
+    font-family: ui-monospace, Menlo, monospace;
+  }
+  #caption {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 60px; display: flex;
+    align-items: center; justify-content: center; color: #fff; font-size: 22px; font-weight: 600;
+    text-shadow: 0 2px 8px rgba(0,0,0,.35);
+  }
+  #caption b {
+    background: #fff; color: #7c3aed; border-radius: 50%; width: 30px; height: 30px;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 16px;
+    margin-right: 12px; text-shadow: none;
+  }
+  #caption kbd {
+    font-family: ui-monospace, Menlo, monospace; background: rgba(255,255,255,.2);
+    padding: 1px 9px; border-radius: 6px; margin: 0 6px;
+  }
+  #endcard {
+    position: absolute; inset: 0; display: none; flex-direction: column; align-items: center;
+    justify-content: center; color: #fff; text-align: center;
+    background: linear-gradient(135deg, #312e81, #7c3aed 55%, #db2777);
+  }
+  #endcard img { width: 96px; height: 96px; margin-bottom: 18px; }
+  #endcard h2 { margin: 0 0 8px; font-size: 40px; }
+  #endcard p { margin: 4px 0; font-size: 21px; opacity: .95; }
+  #endcard .cta {
+    margin-top: 22px; background: #fff; color: #7c3aed; font-weight: 700; padding: 12px 26px;
+    border-radius: 999px; font-size: 20px;
+  }
+</style>
+</head>
+<body>
+  <div class="win" id="main">
+    <div class="strip" id="strip"><div class="lights"><i></i><i></i><i></i></div></div>
+    <div class="toolbar">
+      <span class="nav">‹ › ⟳</span>
+      <div class="url" id="url"></div>
+      <div class="ext" id="extButton"><img src="/icons/icon-32.png"></div>
+    </div>
+    <div class="page" id="page"></div>
+  </div>
+
+  <div class="win" id="second">
+    <div class="strip" id="strip2"><div class="lights"><i></i><i></i><i></i></div></div>
+    <div class="toolbar"><span class="nav">‹ › ⟳</span><div class="url" id="url2"></div></div>
+    <div class="page" id="page2"></div>
+  </div>
+
+  <iframe id="popup"></iframe>
+  <div id="keys">⌘ ⇧ Space</div>
+  <div id="caption"></div>
+
+  <div id="endcard">
+    <img src="/icons/icon-128.png">
+    <h2>Jump-Kick</h2>
+    <p>Quick tab switcher for Firefox</p>
+    <p>Search tabs, run commands, select and move tabs, find bookmarks</p>
+    <div class="cta">Free on addons.mozilla.org</div>
+  </div>
+
+<script>
+// Letter favicons, drawn here so the demo needs no network
+function favicon(letter, color) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" rx="7" fill="${color}"/><text x="16" y="22.5" font-family="Helvetica,Arial,sans-serif" font-size="18" font-weight="700" fill="#fff" text-anchor="middle">${letter}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+const SITES = {
+  bbc: favicon('B', '#111111'), anthropic: favicon('A', '#d97757'), gmail: favicon('M', '#ea4335'),
+  calendar: favicon('31', '#1a73e8'), github: favicon('G', '#24292f'), jira: favicon('J', '#0052cc'),
+  confluence: favicon('C', '#1868db'), slack: favicon('S', '#4a154b'), figma: favicon('F', '#a259ff'),
+  mdn: favicon('M', '#000000'), so: favicon('S', '#f48024'), youtube: favicon('▶', '#ff0000'),
+  wiki: favicon('W', '#6b7280'), hn: favicon('Y', '#ff6600'), docs: favicon('D', '#4285f4'),
+  notion: favicon('N', '#191919'), spotify: favicon('♫', '#1db954'), maps: favicon('M', '#34a853')
+};
+
+const T = (title, url, site) => ({ title, url, favIconUrl: SITES[site] });
+const START_TABS = [
+  T('Inbox (12) - Gmail', 'https://mail.google.com/mail/u/0/#inbox', 'gmail'),
+  T('BBC News - Home', 'https://www.bbc.co.uk/news', 'bbc'),
+  T('Pull requests · GitHub', 'https://github.com/pulls', 'github'),
+  T('Anthropic', 'https://www.anthropic.com/', 'anthropic'),
+  T('Sprint board - Jira', 'https://acme.atlassian.net/jira/software/projects/WEB/boards/3', 'jira'),
+  T('BBC Sport - Football', 'https://www.bbc.co.uk/sport/football', 'bbc'),
+  T('Google Calendar - Week', 'https://calendar.google.com/calendar/r/week', 'calendar'),
+  T('Claude API Docs - Anthropic', 'https://docs.anthropic.com/en/home', 'anthropic'),
+  T('Release notes - Confluence', 'https://acme.atlassian.net/wiki/spaces/ENG/pages/42', 'confluence'),
+  T('general - Slack', 'https://app.slack.com/client/T01/C01', 'slack'),
+  T('Anthropic - BBC News', 'https://www.bbc.co.uk/news/topics/anthropic', 'bbc'),
+  T('Onboarding flow - Figma', 'https://www.figma.com/design/K8x2Lm/onboarding', 'figma'),
+  T('Array.prototype.map() - MDN', 'https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/map', 'mdn'),
+  T('Anthropic Console', 'https://console.anthropic.com/dashboard', 'anthropic'),
+  T('How to debounce in JavaScript - Stack Overflow', 'https://stackoverflow.com/questions/24004791', 'so'),
+  T('BBC Weather - London', 'https://www.bbc.co.uk/weather/2643743', 'bbc'),
+  T('Lo-fi beats - YouTube', 'https://www.youtube.com/watch?v=jfKfPfyJRdk', 'youtube'),
+  T('Firefox - Wikipedia', 'https://en.wikipedia.org/wiki/Firefox', 'wiki'),
+  T('Anthropic Research', 'https://www.anthropic.com/research', 'anthropic'),
+  T('Hacker News', 'https://news.ycombinator.com/', 'hn'),
+  T('Q3 planning - Google Docs', 'https://docs.google.com/document/d/1x/edit', 'docs'),
+  T('BBC iPlayer - Home', 'https://www.bbc.co.uk/iplayer', 'bbc'),
+  T('Team wiki - Notion', 'https://www.notion.so/team-wiki', 'notion'),
+  T('Discover Weekly - Spotify', 'https://open.spotify.com/playlist/37i9dQ', 'spotify'),
+  T('Coffee near me - Google Maps', 'https://www.google.com/maps/search/coffee', 'maps')
+];
+
+window.BOOKMARKS = [{ id: 'root', title: '', children: [
+  { id: 'toolbar', title: 'Bookmarks Toolbar', children: [
+    { id: 'dev', title: 'Dev', children: [
+      { id: 'b1', title: 'Claude cheatsheet - GitHub', url: 'https://github.com/example/claude-cheatsheet' },
+      { id: 'b2', title: 'Firefox extension workshop', url: 'https://extensionworkshop.com/' }
+    ] },
+    { id: 'b3', title: 'Claude', url: 'https://claude.ai/' }
+  ] }
+] }];
+
+// The browser's state: windows and tabs, as the stand-in browser API reports them
+window.demo = {
+  nextId: 100,
+  now: 1_000_000,
+  tabs: [],
+  windows: [1],
+
+  reset() {
+    this.tabs = START_TABS.map((t, i) => ({
+      ...t, id: i + 1, windowId: 1, index: i, active: i === 0, pinned: false,
+      highlighted: i === 0, incognito: false, status: 'complete',
+      // An order of recent use that looks natural
+      lastAccessed: this.now - ((i * 7) % 25) * 60000
+    }));
+    this.render();
+  },
+
+  windowTabs(windowId) {
+    return this.tabs.filter(t => t.windowId === windowId).sort((a, b) => a.index - b.index);
+  },
+
+  reindex(windowId) {
+    this.windowTabs(windowId).forEach((t, i) => { t.index = i; });
+  },
+
+  activate(id) {
+    const tab = this.tabs.find(t => t.id === id);
+    for (const t of this.tabs) if (t.windowId === tab.windowId) { t.active = false; t.highlighted = false; }
+    tab.active = true;
+    tab.highlighted = true;
+    tab.lastAccessed = ++this.now * 1000;
+    this.render();
+  },
+
+  // The title and icon a page opened from a bookmark shows once it has loaded
+  loadedPage(url) {
+    const find = (nodes) => {
+      for (const n of nodes) {
+        if (n.url === url) return n;
+        const found = n.children && find(n.children);
+        if (found) return found;
+      }
+      return null;
+    };
+    const bookmark = find(window.BOOKMARKS);
+    return bookmark ? { title: bookmark.title, favIconUrl: url.includes('github.com') ? SITES.github : undefined } : {};
+  },
+
+  createTab(props) {
+    props = { ...props, ...this.loadedPage(props.url) };
+    const tab = {
+      id: this.nextId++, windowId: props.windowId || 1, index: props.index ?? 999,
+      url: props.url, title: props.title || props.url, favIconUrl: props.favIconUrl,
+      active: false, pinned: false, highlighted: false, incognito: false, status: 'complete',
+      lastAccessed: this.now
+    };
+    for (const t of this.windowTabs(tab.windowId)) if (t.index >= tab.index) t.index++;
+    this.tabs.push(tab);
+    this.reindex(tab.windowId);
+    if (props.active !== false) this.activate(tab.id);
+    return tab;
+  },
+
+  // Marks the tabs that are about to move, then moves them (see moveToNewWindow())
+  pendingMove: null,
+  moveToNewWindow(tabIds, activeTabId) {
+    this.pendingMove = { tabIds, activeTabId };
+    for (const t of this.tabs) t.leaving = tabIds.includes(t.id);
+    this.render();
+  },
+
+  finishMove() {
+    const { tabIds, activeTabId } = this.pendingMove;
+    const moving = tabIds.map(id => this.tabs.find(t => t.id === id));
+    const wasActive = moving.some(t => t.active && t.windowId === 1);
+    moving.forEach((t, i) => { t.windowId = 2; t.index = i; t.leaving = false; t.active = false; });
+    this.windows = [1, 2];
+    this.reindex(1);
+    if (wasActive) this.activate(this.windowTabs(1)[0].id);
+    this.activate(activeTabId || moving[0].id);
+    this.pendingMove = null;
+    this.render();
+  },
+
+  render() {
+    const draw = (stripId, windowId, urlId, pageId) => {
+      const strip = document.getElementById(stripId);
+      strip.querySelectorAll('.tab').forEach(el => el.remove());
+      const tabs = this.windowTabs(windowId);
+      for (const t of tabs) {
+        const el = document.createElement('div');
+        el.className = `tab${t.active ? ' active' : ''}${t.leaving ? ' leaving' : ''}`;
+        const img = document.createElement('img');
+        if (t.favIconUrl) img.src = t.favIconUrl;
+        const label = document.createElement('span');
+        label.textContent = t.title;
+        el.append(img, label);
+        strip.appendChild(el);
+      }
+      const active = tabs.find(t => t.active);
+      document.getElementById(urlId).textContent = active ? active.url : '';
+      const page = document.getElementById(pageId);
+      page.replaceChildren();
+      if (active) {
+        const h1 = document.createElement('h1');
+        const img = document.createElement('img');
+        if (active.favIconUrl) img.src = active.favIconUrl;
+        h1.append(img, active.title);
+        page.appendChild(h1);
+        for (const w of [92, 80, 86, 60, 74, 88, 50]) {
+          const line = document.createElement('div');
+          line.className = 'line';
+          line.style.width = `${w}%`;
+          page.appendChild(line);
+        }
+      }
+    };
+    draw('strip', 1, 'url', 'page');
+    if (this.windows.includes(2)) draw('strip2', 2, 'url2', 'page2');
+  }
+};
+
+// Stage controls, called by the demo script
+window.stage = {
+  caption(html) { document.getElementById('caption').innerHTML = html; },
+  keys(show) { document.getElementById('keys').style.display = show ? 'block' : 'none'; },
+  openPopup() {
+    return new Promise(resolve => {
+      const frame = document.getElementById('popup');
+      frame.onload = () => resolve();
+      frame.src = `/popup/popup.html?${Date.now()}`;
+      frame.style.display = 'block';
+      document.getElementById('extButton').classList.add('on');
+    });
+  },
+  closePopup() {
+    document.getElementById('popup').style.display = 'none';
+    document.getElementById('extButton').classList.remove('on');
+  },
+  // Slides the second window in: t goes from 0 to 1
+  showSecondWindow(t) {
+    const el = document.getElementById('second');
+    const e = 1 - Math.pow(1 - t, 3);
+    el.style.opacity = String(e);
+    el.style.transform = `translateY(${40 * (1 - e)}px) scale(${0.96 + 0.04 * e})`;
+  },
+  endcard() { document.getElementById('endcard').style.display = 'flex'; }
+};
+
+demo.reset();
+</script>
+</body>
+</html>

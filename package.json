@@ -2,11 +2,14 @@
   "name": "jump-kick",
   "private": true,
   "scripts": {
-    "test": "node test.js"
+    "test": "node test.js",
+    "demo": "node demo/make-demo.js"
   },
   "devDependencies": {
     "geckodriver": "^4.0.0",
+    "gifenc": "^1.0.3",
     "playwright": "^1.65.2",
+    "pngjs": "^7.0.0",
     "selenium-webdriver": "^4.41.0",
     "selenium-webext-bridge": "^0.1.0"
   }

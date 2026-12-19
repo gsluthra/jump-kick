@@ -17,12 +17,14 @@ There is no build step and no bundler. The files in `extension/` are loaded by F
   - `tab-actions.js`: the tab and window operations behind the commands (sort, close, move, merge, reload, copy, pop out, full screen).
   - `hn-search.js`: the "Search this page on Hacker News" command and its data consent check.
   - `web-search.js`: the `?` web search and the list of search engines.
+  - `selection.js`: selecting tabs with `!`, and the operations behind the commands for the selected tabs.
   - `commands.js`: the command list, its groups and icons, and the confirmation step.
   - `popup.js`: shared state, rendering, selection, keyboard handling and startup. It is loaded last and is the only script that runs code when it loads. The other files only define functions, constants and state, and may register event listeners. A new script goes before `popup.js` in `popup.html` and must also be added to `zip-package.sh`.
 - `extension/popup/fuse.min.js`: vendored Fuse.js 7.1.0. Don't edit it.
 - `extension/background/background.js`: opens the popup from the keyboard shortcut and sets the toolbar tooltip.
 - `extension/options/`: the settings page. Settings are stored in `browser.storage.local`.
 - `preview-popup.js`: Playwright script that screenshots the popup with sample tabs, for visual checks.
+- `demo/`: records the demo GIF in `README.md` (`screenshots/demo.gif`). `make-demo.js` drives the real popup with key presses inside `stage.html`, a drawn browser window with sample tabs, and `stub.js` stands in for the `browser` API. It shows only the sample data in `stage.html`.
 - `test.js`: Selenium integration tests that load the extension into a real Firefox.
 - `zip-package.sh`: builds `jump-kick.zip` for uploading to addons.mozilla.org. It lists every packaged file explicitly, so add new extension files there. The zip is ignored by git: attach builds to GitHub Releases instead of committing them.
 - `RELEASING.md`: the release checklist. Follow it when preparing a new version.
@@ -35,6 +37,7 @@ There is no build step and no bundler. The files in `extension/` are loaded by F
 - Install test dependencies with `npm install`.
 - Run the tests with `./run-tests.sh` (headless) or `node test.js` (shows the browser). Firefox must be installed.
 - To check how the popup looks, run `node preview-popup.js [query] [light|dark] [output.png]`. It uses Playwright to open the popup in Firefox with sample tabs and saves a screenshot. Run `npx playwright install firefox` once first.
+- To record the README demo GIF again after the popup changes, run `npm run demo`. Check the result before committing it.
 - CI runs the same tests on every push and pull request to `main` (`.github/workflows/test.yml`).
 - Add or update a test in `test.js` for every behavior change. A fix should come with a test that fails without it.
 
