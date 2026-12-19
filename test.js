@@ -448,6 +448,31 @@ async function main() {
       results.error('Hacker News command setting is on by default and remembers the choice', e);
     }
 
+    // Hints setting: on by default, and the choice is saved
+    try {
+      await driver.executeScript(() => browser.storage.local.remove('showHints'));
+      await driver.get(optionsUrl);
+      await sleep(1000);
+      const initial = await driver.executeScript(() => document.getElementById('hintsToggle')?.checked);
+
+      await driver.executeScript(() => document.getElementById('hintsToggle').click());
+      await sleep(300);
+      const saved = await driver.executeScript(async () =>
+        (await browser.storage.local.get('showHints')).showHints);
+
+      await driver.get(optionsUrl);
+      await sleep(1000);
+      const reloaded = await driver.executeScript(() => document.getElementById('hintsToggle').checked);
+
+      await driver.executeScript(() => browser.storage.local.remove('showHints'));
+
+      const name = 'Show hints setting is on by default and remembers the choice';
+      if (initial === true && saved === false && reloaded === false) results.pass(name);
+      else results.fail(name, JSON.stringify({ initial, saved, reloaded }));
+    } catch (e) {
+      results.error('Show hints setting is on by default and remembers the choice', e);
+    }
+
     // Shortcut display --
     try {
       const shortcut = await driver.executeScript(() =>
@@ -494,6 +519,45 @@ async function main() {
 
     } catch (e) {
       results.error('Popup header reads "Jump-Kick tab switcher"', e);
+    }
+
+    // Hints are shown by default. With the setting off, the placeholder, the shortcut in the
+    // header, the selection bar's help and the key hints under the commands are hidden.
+    try {
+      const hintState = async () => {
+        await setSearchQuery(driver, '>');
+        return driver.executeScript(() => {
+          const visible = sel => {
+            const el = document.querySelector(sel);
+            const style = getComputedStyle(el);
+            return style.visibility !== 'hidden' && style.display !== 'none';
+          };
+          return {
+            placeholder: document.getElementById('search').placeholder !== '',
+            shortcut: visible('#shortcutHint'),
+            selectionHelp: visible('.selection-help'),
+            commandHints: visible('#commandHints')
+          };
+        });
+      };
+      await loadPopupWithSettings(driver, popupUrl, {});
+      await driver.executeScript(() => browser.storage.local.remove('showHints'));
+      await driver.get(popupUrl);
+      await sleep(1500);
+      const shown = await hintState();
+      await loadPopupWithSettings(driver, popupUrl, { showHints: false });
+      const hidden = await hintState();
+      await driver.executeScript(() => browser.storage.local.remove('showHints'));
+      await driver.get(popupUrl);
+      await sleep(1500);
+
+      const name = 'Hints are shown by default and all hidden with the setting off';
+      if (Object.values(shown).every(v => v === true) && Object.values(hidden).every(v => v === false))
+        results.pass(name);
+      else
+        results.fail(name, JSON.stringify({ shown, hidden }));
+    } catch (e) {
+      results.error('Hints are shown by default and hidden with the setting off', e);
     }
 
     console.log('---- Search Tests -----');
@@ -3839,6 +3903,565 @@ async function main() {
 
     // Runs last because it pins and reorders tabs in the popup's own window.
     // Goes through the real ">title" command to cover the path users take.
+    console.log('----- Selecting Tabs -----');
+
+    // Opens the tabs for the selection tests, all with URLs (and so titles) starting
+    // "selq", which no other test tab matches:
+    //   main window (the popup's): selqa-4, not selected in the tab bar
+    //   window 2: selqp-pin (pinned), selqa-1, selqa-2, selqb-1
+    //   window 3: selqa-3, selqb-2
+    // Window 2 is focused after window 3, so it counts as more recently used. Its pinned
+    // tab, which opened first, is its active tab, so of the "selqa" tabs selqa-3 was seen
+    // most recently. Then the popup's tab is in front again. Runs in the popup page.
+    const SELECT_SETUP = async () => {
+      const wait = (ms) => new Promise(r => setTimeout(r, ms));
+      const url = (name) => `http://127.0.0.1:8080/${name}`;
+      const loaded = async (query, count) => {
+        for (let i = 0; i < 50; i++) {
+          const tabs = await browser.tabs.query(query);
+          if (tabs.length === count && tabs.every(t => t.status === 'complete')) return tabs;
+          await wait(200);
+        }
+        return browser.tabs.query(query);
+      };
+      const self = await browser.tabs.getCurrent();
+      const windowsBefore = (await browser.windows.getAll()).map(w => w.id);
+
+      const qa4 = await browser.tabs.create({ windowId: self.windowId, url: url('selqa-4'), active: false });
+      const w2 = await browser.windows.create({ url: [url('selqp-pin'), url('selqa-1'), url('selqa-2'), url('selqb-1')] });
+      const w2tabs = await loaded({ windowId: w2.id }, 4);
+      await browser.tabs.update(w2tabs[0].id, { pinned: true });
+      const w3 = await browser.windows.create({ url: [url('selqa-3'), url('selqb-2')] });
+      await loaded({ windowId: w3.id }, 2);
+      await loaded({ windowId: self.windowId, url: url('selqa-4') }, 1);
+
+      await browser.windows.update(w2.id, { focused: true });
+      await wait(300);
+      await browser.windows.update(self.windowId, { focused: true });
+      await browser.tabs.update(self.id, { active: true });
+      await wait(300);
+      return { windowsBefore, mainWindow: self.windowId, w2: w2.id, w3: w3.id, qa4: qa4.id, self: self.id };
+    };
+
+    // The windows open before the selection tests. Cleaning up closes any others.
+    await driver.get(popupUrl);
+    await sleep(1000);
+    const selectBaseline = await driver.executeScript(async () => (await browser.windows.getAll()).map(w => w.id));
+
+    // Closes every window the selection tests opened and the "selq" tabs left in the main
+    // window. Each test also runs this first, so a test that failed part way through
+    // doesn't leave tabs behind for the next one.
+    async function selectCleanup() {
+      await driver.executeScript(async (baseline) => {
+        for (const w of await browser.windows.getAll()) {
+          if (!baseline.includes(w.id)) await browser.windows.remove(w.id);
+        }
+        const left = (await browser.tabs.query({})).filter(t => t.url.includes('/selq'));
+        if (left.length) await browser.tabs.remove(left.map(t => t.id));
+        const self = await browser.tabs.getCurrent();
+        await browser.windows.update(self.windowId, { focused: true });
+        await browser.tabs.update(self.id, { active: true });
+      }, selectBaseline);
+      await sleep(500);
+    }
+
+    // Opens the test tabs, then loads the popup so it lists them. The popup's window.close
+    // only records that it was called, so the test page stays open.
+    async function selectSetup() {
+      await driver.get(popupUrl);
+      await sleep(1000);
+      await selectCleanup();
+      const setup = await driver.executeScript(`return (${SELECT_SETUP})()`);
+      await reopenPopup();
+      return setup;
+    }
+
+    async function reopenPopup() {
+      await driver.get(popupUrl);
+      await sleep(1500);
+      await driver.executeScript(() => { window.__closed = false; window.close = () => { window.__closed = true; }; });
+    }
+
+    // Types keys into the search box with real key presses, so "!" arrives as typed text
+    async function typeKeys(keys) {
+      await driver.findElement(By.id('search')).sendKeys(keys);
+      await sleep(300);
+    }
+
+    // The selected tabs (by URL path, sorted), the search text, the selection bar's count
+    // and help text (null when hidden) and the hint row's text (null when there is none)
+    async function selectionState() {
+      return driver.executeScript(() => {
+        const bar = document.getElementById('selectionBar');
+        const hint = document.querySelector('#results li.hint');
+        return {
+          tabs: selectedTabs().map(t => new URL(t.url).pathname.slice(1)).sort(),
+          value: document.getElementById('search').value,
+          bar: bar.hidden ? null : document.getElementById('selectionCount').textContent,
+          help: bar.hidden ? null : bar.querySelector('.selection-help').textContent,
+          hint: hint ? hint.textContent : null
+        };
+      });
+    }
+
+    // The result rows as labels: "## title" for a section, "[x] title" for a selected tab
+    // row, "[ ] title" for an unselected tab row with a box, and "title" for one without
+    async function resultRowLabels() {
+      return driver.executeScript(() =>
+        Array.from(document.querySelectorAll('#results li')).map(li => {
+          if (li.classList.contains('section')) return `## ${li.textContent}`;
+          const title = li.querySelector('.tab-text > span')?.textContent ?? li.textContent;
+          const box = li.querySelector('.select-box');
+          if (!box) return title;
+          return `${li.classList.contains('in-selection') && box.textContent === '✓' ? '[x]' : '[ ]'} ${title}`;
+        }));
+    }
+
+    // Labels a tab as its URL path, with "*" when pinned and "^" when active
+    const SEL_LABEL = (t) => `${t.url.startsWith('http') ? new URL(t.url).pathname.slice(1) : 'popup'}${t.pinned ? '*' : ''}${t.active ? '^' : ''}`;
+
+    // The tabs of each window, by label. The popup's own window is "main".
+    async function windowLabels(setup) {
+      return driver.executeScript(async (setup, label) => {
+        const toLabel = new Function(`return (${label})`)();
+        const out = {};
+        for (const w of await browser.windows.getAll({ populate: true })) {
+          const name = w.id === setup.mainWindow ? 'main' : w.id === setup.w2 ? 'w2' : w.id === setup.w3 ? 'w3'
+            : setup.windowsBefore.includes(w.id) ? `other${w.id}` : 'new';
+          // Which tab Firefox puts in front after the active tab moves away is up to
+          // Firefox, so the windows the tabs came from are labelled without "^"
+          const labels = w.tabs.filter(t => name !== 'main' || t.url.includes('/selq') || t.active).map(toLabel);
+          out[name] = (name === 'w2' || name === 'w3' ? labels.map(l => l.replace('^', '')) : labels).join(',');
+        }
+        return out;
+      }, setup, SEL_LABEL.toString());
+    }
+
+    // The selection tests use exact search, so a query matches only the tabs it names
+    await loadPopupWithSettings(driver, popupUrl, { searchMode: 'exact' });
+
+    // "!" selects the matching unpinned tabs and clears the box, and a second "!" adds more
+    try {
+      const setup = await selectSetup();
+      await typeKeys('selqa!');
+      const first = await selectionState();
+      const rows = await resultRowLabels();
+      await typeKeys('selqb!');
+      const second = await selectionState();
+      await selectCleanup();
+
+      const name = 'Typing "!" after a search selects the matching unpinned tabs, clears the box, adds to the selection, and the bar says Tab selects a row';
+      const rowsOk = rows[0] === '## Selected' &&
+        JSON.stringify(rows.slice(1, 5).sort()) === JSON.stringify(['[x] selqa-1', '[x] selqa-2', '[x] selqa-3', '[x] selqa-4']) &&
+        rows[5] === '## Other tabs' && rows.slice(6).every(r => r.startsWith('[ ] '));
+      if (first.tabs.join(',') === 'selqa-1,selqa-2,selqa-3,selqa-4' && first.value === '' &&
+          first.bar === '4 tabs selected' && first.help === 'Tab selects a row · > for commands' && rowsOk &&
+          second.tabs.join(',') === 'selqa-1,selqa-2,selqa-3,selqa-4,selqb-1,selqb-2' &&
+          second.value === '' && second.bar === '6 tabs selected')
+        results.pass(name);
+      else
+        results.fail(name, JSON.stringify({ first, rows, second }));
+    } catch (e) {
+      results.error('Typing "!" selects the matching tabs', e);
+    }
+
+    // "!" in a pasted text, and inside ">", "*" and "?" searches, selects nothing
+    try {
+      const setup = await selectSetup();
+      const wrong = [];
+      const pasted = await driver.executeScript(() => {
+        const input = document.getElementById('search');
+        input.value = 'selqa!';
+        input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: 'selqa!' }));
+        return input.value;
+      });
+      await sleep(200);
+      let state = await selectionState();
+      if (pasted !== 'selqa!' || state.tabs.length) wrong.push({ pasted, state });
+
+      for (const start of ['>sel', '*selqa', '?selqa']) {
+        await setSearchQuery(driver, '');
+        await typeKeys(`${start}!`);
+        state = await selectionState();
+        if (state.value !== `${start}!` || state.tabs.length || state.bar !== null) wrong.push({ start, state });
+      }
+      await selectCleanup();
+
+      const name = 'A pasted "!", or "!" inside a ">", "*" or "?" search, selects nothing';
+      if (wrong.length === 0) results.pass(name);
+      else results.fail(name, JSON.stringify(wrong));
+    } catch (e) {
+      results.error('"!" inside other searches', e);
+    }
+
+    // When nothing can be selected, the search text stays, without the "!", and a hint says why
+    try {
+      const setup = await selectSetup();
+      const got = {};
+      for (const query of ['', 'zzqnomatch', 'selqp']) {
+        await setSearchQuery(driver, query);
+        await typeKeys('!');
+        got[query] = await selectionState();
+      }
+      await selectCleanup();
+
+      const name = '"!" with an empty box, no matching tab or only pinned matches selects nothing and shows a hint';
+      const ok = (s, value, hint) => s.value === value && s.hint === hint && s.tabs.length === 0 && s.bar === null;
+      if (ok(got[''], '', 'Type a search, then ! to select the tabs it finds') &&
+          ok(got.zzqnomatch, 'zzqnomatch', 'No open tabs match, so nothing was selected') &&
+          ok(got.selqp, 'selqp', "Pinned tabs can't be selected"))
+        results.pass(name);
+      else
+        results.fail(name, JSON.stringify(got));
+    } catch (e) {
+      results.error('"!" that selects nothing shows a hint', e);
+    }
+
+    // Tab, Ctrl/Cmd+click and clicking the box each select a tab row or unselect it.
+    // A Ctrl/Cmd+click doesn't switch to the tab.
+    try {
+      const setup = await selectSetup();
+      await setSearchQuery(driver, 'selqb');
+      const selectedTitle = async () => driver.executeScript(() =>
+        document.querySelector('#results li.selected .tab-text > span').textContent);
+      const firstTitle = await selectedTitle();
+      await typeKeys(Key.TAB);
+      const afterTab = await selectionState();
+      const focusKept = await driver.executeScript(() => document.activeElement.id);
+      await typeKeys(Key.TAB);
+      const afterSecondTab = await selectionState();
+
+      const modifier = IS_MAC ? Key.COMMAND : Key.CONTROL;
+      const rows = await driver.findElements(By.css('#results li.tab'));
+      await driver.actions().keyDown(modifier).click(rows[1]).keyUp(modifier).perform();
+      await sleep(300);
+      const afterClick = await selectionState();
+      const closedAfterClick = await driver.executeScript(() => window.__closed);
+
+      await driver.findElement(By.css('#results li.in-selection .select-box')).click();
+      await sleep(300);
+      const afterBox = await selectionState();
+      const closedAfterBox = await driver.executeScript(() => window.__closed);
+      await selectCleanup();
+
+      const name = 'Tab, Ctrl/Cmd+click and clicking the box select or unselect a tab row without switching tabs';
+      if (afterTab.tabs.join(',') === firstTitle && afterTab.bar === '1 tab selected' && focusKept === 'search' &&
+          afterSecondTab.tabs.length === 0 && afterSecondTab.bar === null &&
+          afterClick.tabs.length === 1 && afterClick.tabs[0] !== firstTitle && !closedAfterClick &&
+          afterBox.tabs.length === 0 && !closedAfterBox)
+        results.pass(name);
+      else
+        results.fail(name, JSON.stringify({ firstTitle, afterTab, focusKept, afterSecondTab, afterClick, closedAfterClick, afterBox }));
+    } catch (e) {
+      results.error('Tab and Ctrl/Cmd+click select a tab row', e);
+    }
+
+    // The bar's Clear button and Esc both clear the selection. With nothing selected, Esc
+    // is left to Firefox, which closes the popup.
+    try {
+      const setup = await selectSetup();
+      await typeKeys('selqa!');
+      const before = await selectionState();
+      await driver.findElement(By.id('clearSelection')).click();
+      await sleep(300);
+      const afterClear = await selectionState();
+      const clearRows = await resultRowLabels();
+
+      await typeKeys('selqa!');
+      await typeKeys(Key.ESCAPE);
+      const afterEsc = await selectionState();
+      const escLeftAlone = await driver.executeScript(() => {
+        const e = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+        document.getElementById('search').dispatchEvent(e);
+        return !e.defaultPrevented;
+      });
+      await selectCleanup();
+
+      const name = 'The Clear button and Esc clear the selection, and Esc with nothing selected is left alone';
+      if (before.bar === '4 tabs selected' && afterClear.tabs.length === 0 && afterClear.bar === null &&
+          !clearRows.some(r => r.startsWith('[') || r.startsWith('##')) &&
+          afterEsc.tabs.length === 0 && afterEsc.bar === null && escLeftAlone)
+        results.pass(name);
+      else
+        results.fail(name, JSON.stringify({ before, afterClear, clearRows, afterEsc, escLeftAlone }));
+    } catch (e) {
+      results.error('Clearing the selection', e);
+    }
+
+    // The "Selected" commands are listed first only while tabs are selected, with counts
+    try {
+      const setup = await selectSetup();
+      await setSearchQuery(driver, '>');
+      const without = (await getCommandRows()).titles;
+      await setSearchQuery(driver, '');
+      await typeKeys('selqa!');
+      await setSearchQuery(driver, '>');
+      const withSelection = (await getCommandRows()).titles;
+      const selected = await getSelectedIndex(driver);
+      await setSearchQuery(driver, '>selected');
+      const filtered = (await getCommandRows()).titles;
+
+      await setSearchQuery(driver, '>clear the');
+      await pressKey(driver, 'Enter');
+      await sleep(300);
+      const afterClear = await selectionState();
+      const closed = await driver.executeScript(() => window.__closed);
+      await selectCleanup();
+
+      const expected = [
+        'Move all 4 selected tabs to a new window',
+        'Move the 3 selected tabs from other windows into this window',
+        'Close all 4 selected tabs',
+        'Copy the URLs of all 4 selected tabs',
+        'Copy all 4 selected tabs as Markdown links',
+        "Highlight the 1 selected tab in this window's tab bar",
+        'Clear the selection'
+      ];
+      const name = 'While tabs are selected, ">" lists the "Selected" commands first, with counts, and Clear empties the selection';
+      if (JSON.stringify(without) === JSON.stringify(ALL_COMMANDS) &&
+          JSON.stringify(withSelection) === JSON.stringify([...expected, ...ALL_COMMANDS]) && selected === 0 &&
+          JSON.stringify(filtered) === JSON.stringify(expected) &&
+          afterClear.tabs.length === 0 && afterClear.value === '' && afterClear.bar === null && !closed)
+        results.pass(name);
+      else
+        results.fail(name, JSON.stringify({ without, withSelection, selected, filtered, afterClear, closed }));
+    } catch (e) {
+      results.error('"Selected" commands in the command list', e);
+    }
+
+    // The titles say which selected tabs each command acts on, so two move commands with
+    // different counts make sense together, and no title says "0". "Move into this
+    // window" is hidden when every selected tab is already in this window. Private tabs
+    // can't be opened in this test, so this checks the rules with stand-in tabs.
+    try {
+      await reopenPopup();
+      const r = await driver.executeScript(() => {
+        const current = { id: 1, windowId: 10, incognito: false };
+        const tab = (id, windowId, incognito = false) => ({ id, windowId, incognito });
+        const here = [2, 3, 4, 5, 6].map(id => tab(id, 10));
+        const elsewhere = [7, 8, 9, 10, 11].map(id => tab(id, 11));
+        const describe = (tabs) => ({
+          newWindow: [newWindowTitle(tabs, current), newWindowUnavailableReason(tabs, current)],
+          thisWindow: showThisWindowCommand(tabs, current)
+            ? [thisWindowTitle(tabs, current), thisWindowUnavailableReason(tabs, current)] : 'hidden',
+          highlight: [highlightTitle(tabs, current), highlightUnavailableReason(tabs, current)]
+        });
+        return {
+          allHere: describe(here),
+          mixed: describe([...here, ...elsewhere]),
+          allElsewhere: describe(elsewhere),
+          privateElsewhere: describe([tab(12, 12, true)]),
+          somePrivate: describe([tab(13, 11), tab(14, 12, true)])
+        };
+      });
+
+      const expected = {
+        allHere: {
+          newWindow: ['Move all 5 selected tabs to a new window', null],
+          thisWindow: 'hidden',
+          highlight: ['Highlight all 5 selected tabs in the tab bar', null]
+        },
+        mixed: {
+          newWindow: ['Move all 10 selected tabs to a new window', null],
+          thisWindow: ['Move the 5 selected tabs from other windows into this window', null],
+          highlight: ["Highlight the 5 selected tabs in this window's tab bar", null]
+        },
+        allElsewhere: {
+          newWindow: ['Move all 5 selected tabs to a new window', null],
+          thisWindow: ['Move all 5 selected tabs into this window', null],
+          highlight: ['Highlight all 5 selected tabs in the tab bar', 'None of the selected tabs are in this window']
+        },
+        privateElsewhere: {
+          newWindow: ['Move 1 selected tab to a new window', "Private and normal tabs can't be moved together"],
+          thisWindow: ['Move 1 selected tab into this window', "Private and normal tabs can't be moved together"],
+          highlight: ['Highlight 1 selected tab in the tab bar', 'None of the selected tabs are in this window']
+        },
+        somePrivate: {
+          newWindow: ['Move 1 of 2 selected tabs to a new window', null],
+          thisWindow: ['Move the 1 selected tab from other windows into this window', null],
+          highlight: ['Highlight both selected tabs in the tab bar', 'None of the selected tabs are in this window']
+        }
+      };
+      // Selenium returns objects with their keys sorted, so compare them with sorted keys
+      const sorted = (v) => (v && typeof v === 'object' && !Array.isArray(v))
+        ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v;
+      const name = 'Selected-tab command titles say which tabs they act on, never "0", and skip the other private or normal kind';
+      if (JSON.stringify(sorted(r)) === JSON.stringify(sorted(expected))) results.pass(name);
+      else results.fail(name, JSON.stringify(r));
+    } catch (e) {
+      results.error('Selected-tab command titles', e);
+    }
+
+    // Types `query` and "!" to select its tabs, then filters the command list with
+    // `filter` and presses Enter, if the first command is titled `title`. Returns whether
+    // it was. The "Selected" commands come first, so the filter only has to leave the
+    // wanted one first.
+    async function runSelectedCommand(query, filter, title) {
+      await typeKeys(`${query}!`);
+      await setSearchQuery(driver, `>${filter}`);
+      const first = await driver.executeScript(() =>
+        document.querySelector('#results li.command .command-title')?.textContent);
+      if (first !== title) return first;
+      await pressKey(driver, 'Enter');
+      await sleep(1500);
+      return true;
+    }
+
+    // Moving to a new window takes the selected tabs from every window: the popup's window
+    // first, then window 2 (used more recently than window 3), each in its own order
+    try {
+      const setup = await selectSetup();
+      const index = await runSelectedCommand('selqa', 'to a new window', 'Move all 4 selected tabs to a new window');
+      const after = await windowLabels(setup);
+      const closed = await driver.executeScript(() => window.__closed);
+      await selectCleanup();
+
+      const name = 'Moving selected tabs to a new window takes them from every window in order and leaves the rest';
+      if (index === true && after.new === 'selqa-4,selqa-1,selqa-2,selqa-3^' &&
+          after.w2 === 'selqp-pin*,selqb-1' && after.w3 === 'selqb-2' && after.main === 'popup^' && closed)
+        results.pass(name);
+      else
+        results.fail(name, JSON.stringify({ index, after, closed }));
+    } catch (e) {
+      results.error('Moving selected tabs to a new window', e);
+    }
+
+    // Moving into this window takes the selected tabs from the other windows and leaves
+    // the ones already in it where they are. The current tab stays in front.
+    try {
+      const setup = await selectSetup();
+      await typeKeys('selqa-4!');
+      const index = await runSelectedCommand('selqb', 'into this window', 'Move the 2 selected tabs from other windows into this window');
+      const after = await windowLabels(setup);
+      await selectCleanup();
+
+      const name = 'Moving selected tabs into this window adds those from other windows at the end';
+      if (index === true && after.main === 'popup^,selqa-4,selqb-1,selqb-2' &&
+          after.w2 === 'selqp-pin*,selqa-1,selqa-2' && after.w3 === 'selqa-3' && after.new === undefined)
+        results.pass(name);
+      else
+        results.fail(name, JSON.stringify({ index, after }));
+    } catch (e) {
+      results.error('Moving selected tabs into this window', e);
+    }
+
+    // Closing closes only the selected tabs, including ones closed by hand being skipped
+    try {
+      const setup = await selectSetup();
+      await typeKeys('selqb!');
+      // A selected tab closed after it was selected is skipped
+      await driver.executeScript(async () => {
+        const tab = (await browser.tabs.query({})).find(t => t.url === 'http://127.0.0.1:8080/selqb-2');
+        await browser.tabs.remove(tab.id);
+      });
+      const index = await runSelectedCommand('selqa', 'close all 6', 'Close all 6 selected tabs');
+      const after = await windowLabels(setup);
+      await selectCleanup();
+
+      const name = 'Closing selected tabs closes only them, and skips a selected tab that was already closed';
+      // Window 3 loses all its tabs. Depending on a Firefox setting, the window closes or
+      // keeps a new blank tab, which is labelled "popup" here.
+      if (index === true && after.main === 'popup^' && after.w2 === 'selqp-pin*' &&
+          (after.w3 === undefined || after.w3 === 'popup'))
+        results.pass(name);
+      else
+        results.fail(name, JSON.stringify({ index, after }));
+    } catch (e) {
+      results.error('Closing selected tabs', e);
+    }
+
+    // Closing more than 8 selected tabs asks first
+    try {
+      await driver.get(popupUrl);
+      await sleep(1000);
+      await selectCleanup();
+      const win = await driver.executeScript(async () => {
+        const urls = Array.from({ length: 9 }, (_, i) => `http://127.0.0.1:8080/selqc-${i + 1}`);
+        const w = await browser.windows.create({ url: urls });
+        await new Promise(r => setTimeout(r, 2000));
+        const self = await browser.tabs.getCurrent();
+        await browser.windows.update(self.windowId, { focused: true });
+        return w.id;
+      });
+      await reopenPopup();
+      await typeKeys('selqc!');
+      await setSearchQuery(driver, '>close all 9');
+      await pressKey(driver, 'Enter');
+      await sleep(500);
+      const confirm = await getCommandRows();
+      const countBefore = await driver.executeScript(async (id) => (await browser.tabs.query({ windowId: id })).length, win);
+      await pressKey(driver, 'Enter');
+      await sleep(1000);
+      const left = await driver.executeScript(async () =>
+        (await browser.tabs.query({})).filter(t => t.url.includes('/selqc-')).length);
+      await selectCleanup();
+
+      const name = 'Closing 9 selected tabs asks first, and Enter closes them';
+      if (JSON.stringify(confirm.titles) === JSON.stringify(['Yes, close 9 tabs', 'No, go back']) &&
+          countBefore === 9 && left === 0)
+        results.pass(name);
+      else
+        results.fail(name, JSON.stringify({ confirm, countBefore, left }));
+    } catch (e) {
+      results.error('Closing 9 selected tabs asks first', e);
+    }
+
+    // Both copy commands copy the selected tabs in selection order, one per line. Real key
+    // presses give the popup the user activation it needs to write to the clipboard.
+    for (const [command, expected] of [
+      ['copy the url', ['selqa-4', 'selqa-1', 'selqa-2', 'selqa-3'].map(n => `http://127.0.0.1:8080/${n}`).join('\n')],
+      ['as markdown', ['selqa-4', 'selqa-1', 'selqa-2', 'selqa-3'].map(n => `[${n}](http://127.0.0.1:8080/${n})`).join('\n')]
+    ]) {
+      const name = `">${command}" copies the selected tabs in order, one per line`;
+      try {
+        const setup = await selectSetup();
+        await typeKeys('selqa!');
+        await typeKeys(`>${command}`);
+        await typeKeys(Key.ENTER);
+        await sleep(1200);
+        await driver.executeScript(() => {
+          const box = document.createElement('textarea');
+          box.id = 'pasteBox';
+          document.body.appendChild(box);
+          box.focus();
+        });
+        await driver.findElement(By.id('pasteBox')).sendKeys(Key.chord(IS_MAC ? Key.COMMAND : Key.CONTROL, 'v'));
+        await sleep(300);
+        const pasted = await driver.executeScript(() => document.getElementById('pasteBox').value);
+        await selectCleanup();
+
+        if (pasted === expected) results.pass(name);
+        else results.fail(name, JSON.stringify({ pasted, expected }));
+      } catch (e) {
+        results.error(name, e);
+      }
+    }
+
+    // The highlight command multi-selects the selected tabs of the current window in the
+    // tab bar. The current tab is selected too, so it stays in front. Tabs selected in
+    // other windows are left alone.
+    try {
+      const setup = await selectSetup();
+      await driver.executeScript(async () => { toggleTabSelection(await getCurrentTab()); });
+      const index = await runSelectedCommand('selqa', 'tab bar', "Highlight the 2 selected tabs in this window's tab bar");
+      const highlighted = await driver.executeScript(async (setup) => {
+        const names = async (windowId) => (await browser.tabs.query({ windowId, highlighted: true }))
+          .map(t => `${t.url.startsWith('http') ? new URL(t.url).pathname.slice(1) : 'popup'}${t.active ? '^' : ''}`).join(',');
+        return { main: await names(setup.mainWindow), w2: await names(setup.w2), w3: await names(setup.w3) };
+      }, setup);
+      await selectCleanup();
+
+      const name = 'Highlighting selected tabs multi-selects those in this window and keeps the current tab in front';
+      if (index === true && highlighted.main === 'popup^,selqa-4' && highlighted.w2 === 'selqp-pin^' && highlighted.w3 === 'selqa-3^')
+        results.pass(name);
+      else
+        results.fail(name, JSON.stringify({ index, highlighted }));
+    } catch (e) {
+      results.error('Highlighting selected tabs', e);
+    }
+
+    await driver.executeScript(() => browser.storage.local.remove('searchMode'));
+
     console.log('----- Running a Command -----');
 
     try {

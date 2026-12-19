@@ -2,9 +2,25 @@
 
 **Jump-Kick** lets you instantly jump to any open tab using a powerful fuzzy search — just like a command palette for your browser.
 
-Hit a shortcut, type a few letters, and *kick* straight to the tab you want.
+Hit a shortcut, type a few letters, and *kick* straight to the tab you want. You can also use this for triggering commands like Close, Move, Full screen, Search the web, etc. with a few key strokes! 
+
+This plugin is very useful when you are sharing your screen in a meeting, and want to quickly switch over to the tab that supports your narrative - without the interruption of hunting for the right tab, or inadvertently sharing a window whose content you didn't want this audience to see. It also is an antidote to my OCD. Give it a try. Its opensource, safe and quick!
 
 ![Tests](https://github.com/gsluthra/jump-kick/actions/workflows/test.yml/badge.svg)
+
+![Jump-Kick in action: typing "bbc anthropic" finds one tab among 25, "anthropic!" selects every Anthropic tab and ">" moves them to a new window, and "*claude cheat" finds a bookmark](screenshots/demo.gif)
+
+---
+
+## 📦 Install from the Firefox Add-ons Store
+
+1. Open firefox.
+2. Go to URL: https://addons.mozilla.org/en-US/firefox/addon/jump-kick-quick-tab-switcher/
+3. Click on "Add to Firefox" button.
+4. Select "Pin to toolbar" (so you can always see it).
+5. You should now be able to use the Extension (Cmd+Shift+Space on mac, or Control+Shift+Space on windows).
+
+Jump-Kick works best on Firefox 115 or later. On older versions it still works, but with several windows open the list may not be in the exact order you last used your tabs. The settings page shows a note when this applies.
 
 ---
 
@@ -13,35 +29,38 @@ Hit a shortcut, type a few letters, and *kick* straight to the tab you want.
 - 🔍 **Fuzzy Search Across All Tabs**  
   Find tabs by partial words, small typos, or fragments of URLs. Each word you type is matched on its own, in any order, so `git jum` finds "GitHub - gsluthra/jump-kick". A single letter matches tabs that have a word starting with it, so `j` finds "jump-kick" but not "Ninja", and `git j` narrows the results for `git` as you type. The part of a URL after `?` or `#` isn't searched, so tracking parameters and ids don't cause false matches.
 
-- 🎚️ **Exact Search Mode**  
-  With many tabs open, switch to Exact mode in Settings to show only tabs that contain what you typed. With several words, for example `github pulls`, a tab must contain all of them.
+- ↩️ **Jump Back to the Previous Tab**  
+  When the popup opens, the tab you used before the current one is already selected. Press the shortcut and then **Enter** to switch back to it, and do it again to return.
 
 - 🕒 **Smart Ordering**  
   Recently used tabs appear first, so the ones you care about are always on top.
 
-- ↩️ **Jump Back to the Previous Tab**  
-  When the popup opens, the tab you used before the current one is already selected. Press the shortcut and then **Enter** to switch back to it, and do it again to return.
+- ↕️ **Commands (type `>`)**  
+  Type `>` to list commands: sort the current window's tabs by **URL**, **domain**, **title**, or **last accessed**, close groups of tabs, move groups of tabs to a new window, merge all windows into one, reload every tab in the window, pop the current tab out into its own window, view it in full screen, copy its URL, search Hacker News for discussions of it, or open the settings page. Type more after `>` to filter, for example `>dom`, `>close`, `>move`, `>merge`, `>reload` or `>copy`.
+
+- ☑️ **Select Tabs (type `!`)**  
+  Type `!` after a search to select the tabs it found, for example `atlassian!`. Search again to add more, then type `>` to move, close or copy all the selected tabs at once. See [Selecting tabs](#selecting-tabs).
+
+- ⭐ **Bookmarks (type `*`)**  
+  Matching bookmarks are listed in their own section below the matching tabs, so you can reopen a page you closed. Type `*` to search only bookmarks, for example `*jira`. See [Searching your bookmarks](#searching-your-bookmarks).
+
+- 🌐 **Web Search (type `?`)**  
+  Type `?` to search the web, for example `?tides`. Firefox’s default search engine comes first, with your other search engines below it. If no open tab matches a normal search, the web search is offered as well. See [Searching the web](#searching-the-web).
+
+- 🎚️ **Exact Search Mode**  
+  With many tabs open, switch to Exact mode in Settings to show only tabs that contain what you typed. With several words, for example `github pulls`, a tab must contain all of them.
 
 - ⌨️ **Keyboard First**  
   Navigate results with arrow keys and press **Enter** to switch.
 
-- ↕️ **Commands (type `>`)**  
-  Type `>` to list commands: sort the current window's tabs by **URL**, **domain**, **title**, or **last accessed**, close groups of tabs, move groups of tabs to a new window, merge all windows into one, reload every tab in the window, pop the current tab out into its own window, view it in full screen, copy its URL, search Hacker News for discussions of it, or open the settings page. Type more after `>` to filter, for example `>dom`, `>close`, `>move`, `>merge`, `>reload` or `>copy`.
-
-- ⭐ **Bookmarks (type `*`)**  
-  Matching bookmarks are listed in their own section below the matching tabs, so you can reopen a page you closed. Type `*` to search only bookmarks, for example `*jira`. See [Searching your bookmarks](#searching-your-bookmarks).
+- 🚀 **Zero Distractions**  
+  No tracking. Tab search runs locally; nothing is sent anywhere unless you choose to search the web or run the Hacker News command.
 
 - 🌓 **Auto Light/Dark Mode**  
   Matches your Firefox theme automatically.
 
 - 🎯 **Optional Match Highlighting**  
   Highlight matched characters (can be toggled in Settings).
-
-- 🌐 **Web Search (type `?`)**  
-  Type `?` to search the web, for example `?tides`. Firefox’s default search engine comes first, with your other search engines below it. If no open tab matches a normal search, the web search is offered as well. See [Searching the web](#searching-the-web).
-
-- 🚀 **Zero Distractions**  
-  No tracking. Tab search runs locally; nothing is sent anywhere unless you choose to search the web or run the Hacker News command.
 
 ---
 
@@ -65,6 +84,7 @@ Open `about:addons`, click the gear icon ⚙ in the top right corner, and choose
    - Or type `>` to see commands, and keep typing to filter them (for example `>title`)
    - Or type `*` to search only your bookmarks (for example `*jira`)
    - Or type `?` to search the web (for example `?tides`)
+   - Or type `!` after a search to select the tabs it found (for example `atlassian!`), then `>` for commands on them
    - If you already typed something, type `>`, `*` or `?` after it to switch: `move` followed by `>` becomes `>move`. For `?`, you can turn this off in the settings
 3. Use ↑ ↓ arrow keys to select  
 4. Press **Enter** to jump
@@ -136,6 +156,34 @@ Here, `>re` narrows the list to the commands that match, including **Reload all 
 
 <img src="screenshots/8_reload-command-filter-dark.png" alt="The commands matching &quot;>re&quot;, in the dark theme" width="536">
 
+### Selecting tabs
+
+You can select several tabs and then run one command on all of them, for example to move all your Atlassian tabs into a window of their own.
+
+1. Type a search, then `!`. For example, `atlassian!` selects every open tab that matches "atlassian", and the search box clears.
+2. To add more tabs, search again and type `!`, for example `jira!`.
+3. Type `>`. The commands for the selected tabs are listed first, so pressing **Enter** moves them to a new window.
+
+While tabs are selected:
+
+- A bar under the search box shows how many tabs are selected, a reminder that **Tab** selects a row and `>` lists the commands, and a **Clear** button.
+- Each tab row has a box, ticked for selected tabs. With nothing typed, the selected tabs are listed first, under **Selected**.
+- Press **Tab** to select or unselect the highlighted row, or Ctrl+click it (Cmd+click on macOS). Clicking a row's box does the same.
+- Press **Esc** to clear the selection. With nothing selected, Esc closes the popup as usual.
+
+The selection lasts until the popup closes. Pinned tabs can't be selected. `!` only selects tabs when you type it in a tab search. In a `>`, `*` or `?` search, or in pasted text, it is an ordinary character. If nothing matches, nothing is selected and the popup says why.
+
+The commands for selected tabs are in the **Selected** group. Each title says how many tabs it acts on. When a command acts on only some of the selected tabs, the title says which ones, for example **Move the 5 selected tabs from other windows into this window**.
+
+- **Move selected tabs to a new window** moves them into one new window. They can come from any window. The tabs from the most recently used window come first, and the tabs from each window keep their order.
+- **Move selected tabs into this window** moves the selected tabs from other windows to the end of the current window. Selected tabs already in the current window stay where they are. When every selected tab is already in the current window, this command isn't listed.
+- **Close selected tabs** closes them. If more than 8 tabs would close, the popup asks first.
+- **Copy the URLs of selected tabs** and **Copy selected tabs as Markdown links** copy one line for each tab, in the same order as the move commands.
+- **Highlight selected tabs in the tab bar** multi-selects the selected tabs of the current window in Firefox's tab bar, as if you had Ctrl+clicked them. You can then drag them together, or right-click one to use Firefox's own tab menu. Firefox always includes the tab in front in a multi-selection, so if the current tab isn't selected, one of the selected tabs comes to the front. Firefox can't multi-select tabs in more than one window, so selected tabs in other windows are left out.
+- **Clear the selection** unselects every tab.
+
+Firefox can't move tabs between private and normal windows, so the move commands only take the selected tabs of the same kind as the current window.
+
 ### Searching your bookmarks
 
 When you type a search, up to 5 matching bookmarks (or more, if you change this in the settings) are listed under a **Bookmarks** heading, below the matching tabs. Open tabs always come first. Each bookmark row has a star icon, the bookmark's title, its folder and URL (for example `Bookmarks Toolbar › Work · https://jira.example.com/board`) and a **Bookmark** label on the right. Press **Enter** on a bookmark to open it in a new tab next to the current one. If no tabs match, the first bookmark is selected, and the **Search the web** row is still listed below the bookmarks, in case they aren't what you were looking for.
@@ -166,7 +214,7 @@ If none of your open tabs match, the popup offers to search the web for what you
 
 ### Settings
 
-The settings page shows your keyboard shortcut and lets you choose the search mode (Fuzzy or Exact), choose whether the popup shows tabs from all windows or only the current one, choose whether `?` starts a web search anywhere in the search box or only at the start, turn match highlighting on or off, turn bookmark search on or off, choose how many bookmarks to show, and hide the "Search this page on Hacker News" command.
+The settings page shows your keyboard shortcut and lets you choose the search mode (Fuzzy or Exact), choose whether the popup shows tabs from all windows or only the current one, choose whether `?` starts a web search anywhere in the search box or only at the start, turn match highlighting on or off, turn hints on or off, turn bookmark search on or off, choose how many bookmarks to show, and hide the "Search this page on Hacker News" command.
 
 <img src="screenshots/3_preferences-screenshot3.jpg" alt="The settings page" width="536">
 
@@ -186,6 +234,7 @@ Available options:
 - Tabs to show: **All windows** (default) or **Current window only**. With **Current window only**, the popup lists and searches only the tabs of the window you opened it from. Commands such as sort, close, move and reload always act on the current window either way.
 - Typing `?` to search the web: **Anywhere** (default) or **Only at the start**
 - Toggle highlighting of matched search characters
+- **Show hints**: on (default) or off
 - Turn **Search bookmarks** on or off (on by default)
 - **Bookmarks to show, at most**: 5 (default), 10, 20 or 50. This applies to normal and `*` searches.
 - Show or hide the **Search this page on Hacker News** command (shown by default)
@@ -217,18 +266,7 @@ Jump-Kick:
 
 ---
 
-## 📦 Installation
-
-### From the Firefox Add-ons Store
-1. Open firefox.
-2. Go to URL: https://addons.mozilla.org/en-US/firefox/addon/jump-kick-quick-tab-switcher/
-3. Click on "Add to Firefox" button.
-4. Select "Pin to toolbar" (so you can always see it).
-5. You should now be able to use the Extension (Cmd+Shift+Space on mac, or Control+Shift+Space on windows).
-
-Jump-Kick works best on Firefox 115 or later. On older versions it still works, but with several windows open the list may not be in the exact order you last used your tabs. The settings page shows a note when this applies.
-
-### Local Development Install
+## 🧩 Local Development Install
 
 1. In firefox, open a new tab and type `about:debugging`
 2. On the left side, select: **This Firefox**
@@ -245,7 +283,7 @@ This extension is built using the Firefox WebExtensions API.
 
 Main components (under `extension/`):
 
-- `extension/popup/` — Popup UI (`popup.html`, `popup.css`, and the scripts `popup.js`, `search.js`, `bookmarks.js`, `commands.js`, `tab-actions.js`, `hn-search.js` and `web-search.js`)  
+- `extension/popup/` — Popup UI (`popup.html`, `popup.css`, and the scripts `popup.js`, `search.js`, `bookmarks.js`, `commands.js`, `tab-actions.js`, `selection.js`, `hn-search.js` and `web-search.js`)  
 - `extension/background/` — Keyboard shortcut + tooltip (`background.js`)  
 - `extension/options/` — Settings page (`options.html`, `options.js`, `options.css`)  
 - `fuse.min.js` (in `extension/popup/`) — Fuse.js fuzzy search library
@@ -256,6 +294,13 @@ To run the integration tests, install Firefox, then:
 npm install
 ./run-tests.sh   # headless
 node test.js     # shows the browser
+```
+
+The demo GIF at the top of this README is recorded by a script, so it can be made again when the popup changes. It runs the real popup code in a drawn browser window with sample tabs, and saves `screenshots/demo.gif`:
+
+```sh
+npx playwright install firefox   # once
+npm run demo
 ```
 
 ---

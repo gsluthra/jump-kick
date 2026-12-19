@@ -26,6 +26,8 @@ function isColorDark(color) {
 
 const searchInput = document.getElementById("search");
 const resultsList = document.getElementById("results");
+const selectionBar = document.getElementById("selectionBar");
+const selectionCount = document.getElementById("selectionCount");
 
 let allTabs = [];
 let searchEntries = [];
@@ -80,6 +82,8 @@ async function loadShortcutHint() {
   if (!hint) return;
 
   hint.textContent = cmd && cmd.shortcut ? cmd.shortcut : "Set shortcut";
+  // "Set shortcut" stays visible when hints are hidden, because it means the popup has no shortcut
+  hint.classList.toggle("unset", !(cmd && cmd.shortcut));
 }
 
 loadShortcutHint();
@@ -123,9 +127,23 @@ applyTheme(themeQuery);
 themeQuery.addEventListener("change", applyTheme);
 
 
+// With hints turned off in the settings, the popup leaves out the reminders of which keys do
+// what: the search box placeholder, the shortcut in the header, the selection bar's help text
+// and the key hints under the commands. popup.css hides them while data-hints is "hidden".
+// Rows that say what just happened, such as "No matching bookmarks", are still shown.
+function applyHintsSetting(show) {
+  document.documentElement.dataset.hints = show ? "shown" : "hidden";
+  if (!show) searchInput.placeholder = "";
+}
+
+function hintsShown() {
+  return document.documentElement.dataset.hints !== "hidden";
+}
+
 async function loadTabs() {
   const stored = await browser.storage.local.get(
-    ["highlightEnabled", "searchMode", "hnSearchEnabled", "tabScope", "bookmarksEnabled", "maxBookmarks", "webSearchPrefix"]);
+    ["highlightEnabled", "searchMode", "hnSearchEnabled", "tabScope", "bookmarksEnabled", "maxBookmarks", "webSearchPrefix", "showHints"]);
+  applyHintsSetting(stored.showHints !== false); // shown unless turned off
   highlightEnabled = stored.highlightEnabled === true;
   searchMode = stored.searchMode === "exact" ? "exact" : "fuzzy";
   hnSearchEnabled = stored.hnSearchEnabled !== false; // on unless turned off
@@ -133,7 +151,7 @@ async function loadTabs() {
   maxBookmarks = stored.maxBookmarks || DEFAULT_MAX_BOOKMARKS;
   webSearchAtStartOnly = stored.webSearchPrefix === "start"; // anywhere unless changed
   bookmarksAllowed = await browser.permissions.contains(BOOKMARKS_PERMISSION);
-  if (bookmarksEnabled) searchInput.placeholder = "Type tab name, > for commands, * for bookmarks, ? for web";
+  if (bookmarksEnabled && hintsShown()) searchInput.placeholder = "Type tab name, > for commands, * for bookmarks, ? for web";
   hnConsent = await getDataConsent();
   currentTab = (await getCurrentTab()) || null;
 
@@ -220,6 +238,7 @@ async function activateResult(result) {
 
 function renderResults(results) {
   resultsList.replaceChildren();
+  updateSelectionBar();
 
   results.forEach((result, index) => {
     const isCommand = result.type === "command";
@@ -334,11 +353,39 @@ function renderResults(results) {
       const text = document.createElement("div");
       text.className = "tab-text";
       text.append(titleSpan, urlSpan);
+
+      // While tabs are selected, each tab row starts with a box that is ticked for a
+      // selected tab. Clicking the box selects or unselects the tab. Pinned tabs can't be
+      // selected, so their box is left empty and can't be clicked.
+      if (tabSelection.size > 0) {
+        const box = document.createElement("span");
+        box.className = "select-box";
+        if (tabSelection.has(tab.id)) {
+          li.classList.add("in-selection");
+          box.textContent = "✓";
+        }
+        if (canSelectTab(tab)) {
+          box.addEventListener("click", (e) => {
+            e.stopPropagation();
+            toggleRowSelection(result);
+          });
+        } else {
+          box.classList.add("disabled");
+        }
+        li.append(box);
+      }
       li.append(icon, text);
     }
 
     if (index === selectedIndex) li.classList.add("selected");
-    li.addEventListener("click", () => activateResult(result));
+    li.addEventListener("click", (e) => {
+      // Ctrl+click (Cmd+click on macOS) selects or unselects a tab, as in Firefox's tab bar
+      if (result.type === "tab" && (e.ctrlKey || e.metaKey)) {
+        toggleRowSelection(result);
+        return;
+      }
+      activateResult(result);
+    });
     resultsList.appendChild(li);
   });
 }
@@ -359,8 +406,21 @@ function activateTab(tab) {
   window.close();
 }
 
+// The results for an empty search: every tab, most recently used first. While tabs are
+// selected, the selected tabs are listed first under "Selected", then the others.
+function allTabResults() {
+  const row = tab => ({ type: "tab", item: tab, matches: [] });
+  if (tabSelection.size === 0) return allTabs.map(row);
+
+  const selected = allTabs.filter(t => tabSelection.has(t.id));
+  const others = allTabs.filter(t => !tabSelection.has(t.id));
+  const results = [{ type: "section", title: "Selected" }, ...selected.map(row)];
+  if (others.length) results.push({ type: "section", title: "Other tabs" }, ...others.map(row));
+  return results;
+}
+
 function searchTabs(query) {
-  if (!query.trim()) return allTabs.map(tab => ({ item: tab, matches: [] }));
+  if (!query.trim()) return allTabResults();
 
   if (isBookmarkQuery(query)) return bookmarkOnlyResults(query.trimStart().slice(BOOKMARK_PREFIX.length));
 
@@ -411,10 +471,14 @@ function showConfirmation(choices) {
   commandHints.hidden = false;
 }
 
-// Shows the results for what is in the search box
-function showSearchResults() {
+// Shows the results for what is in the search box, below `hint` if one is given
+function showSearchResults(hint = null) {
   currentResults = searchTabs(searchInput.value);
   selectedIndex = initialSelectedIndex(currentResults, searchInput.value);
+  if (hint) {
+    currentResults = [{ type: "hint", text: hint }, ...currentResults];
+    if (selectedIndex >= 0) selectedIndex++;
+  }
   renderResults(currentResults);
   // The keyboard hints are only shown with the command list
   commandHints.hidden = !isCommandQuery(searchInput.value);
@@ -464,8 +528,63 @@ function movePrefixToFront(e) {
   document.execCommand("insertText", false, e.data + text);
 }
 
+// When "!" is typed during a tab search, adds the matching tab rows to the selection and
+// clears the search box. Returns whether it handled the "!". Only a typed "!" counts, so
+// pasted text containing one is searched as it is, and inside a ">", "*" or "?" search
+// "!" is typed as it is. When nothing can be selected, the search stays as it was and a
+// hint explains why.
+function selectMatchingTabs(e) {
+  if (e.inputType !== "insertText" || e.data !== SELECT_KEY) return false;
+
+  const { value, selectionStart: caret } = searchInput;
+  const query = value.slice(0, caret - 1) + value.slice(caret);
+  if (isCommandQuery(query) || isBookmarkQuery(query) || isWebSearchQuery(query)) return false;
+
+  const restoreQuery = () => {
+    searchInput.value = query;
+    searchInput.setSelectionRange(caret - 1, caret - 1);
+  };
+
+  if (!query.trim()) {
+    restoreQuery();
+    showSearchResults(`Type a search, then ${SELECT_KEY} to select the tabs it finds`);
+    return true;
+  }
+
+  const tabs = searchTabs(query).filter(r => r.type === "tab").map(r => r.item);
+  if (selectTabs(tabs) === 0) {
+    restoreQuery();
+    showSearchResults(tabs.length ? "Pinned tabs can't be selected" : "No open tabs match, so nothing was selected");
+    return true;
+  }
+
+  searchInput.value = "";
+  showSearchResults();
+  return true;
+}
+
 searchInput.addEventListener("input", (e) => {
+  if (selectMatchingTabs(e)) return;
   movePrefixToFront(e);
+  showSearchResults();
+});
+
+// Shows the bar under the search box with how many tabs are selected, or hides it
+function updateSelectionBar() {
+  const count = tabSelection.size;
+  selectionBar.hidden = count === 0;
+  selectionCount.textContent = `${count} tab${count === 1 ? "" : "s"} selected`;
+}
+
+// Adds a tab row's tab to the selection or removes it, and shows the change without
+// searching again, so the rows stay where they are
+function toggleRowSelection(result) {
+  toggleTabSelection(result.item);
+  renderResults(currentResults);
+}
+
+document.getElementById("clearSelection").addEventListener("click", () => {
+  tabSelection.clear();
   showSearchResults();
 });
 
@@ -488,11 +607,22 @@ searchInput.addEventListener("keydown", (e) => {
     e.preventDefault();
     
     activateResult(currentResults[selectedIndex]);
+
+  } else if (e.key === "Tab" && !e.altKey && !e.ctrlKey && !e.metaKey &&
+      currentResults[selectedIndex]?.type === "tab") {
+    e.preventDefault();
+    toggleRowSelection(currentResults[selectedIndex]);
+
+  } else if (e.key === "Escape" && tabSelection.size > 0) {
+    // Clears the selection first. With nothing selected, Esc closes the popup as before.
+    e.preventDefault();
+    tabSelection.clear();
+    showSearchResults();
   }
 });
 
 loadTabs().then(() => {
-  currentResults = allTabs.map(tab => ({ item: tab, matches: [] }));
+  currentResults = allTabResults();
   selectedIndex = initialSelectedIndex(currentResults, searchInput.value);
   renderResults(currentResults);
   // Loaded after the tabs are shown, so many bookmarks don't slow down opening the popup

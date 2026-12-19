@@ -82,6 +82,29 @@
   color: #94a3b8;
 }
 
+:root[data-theme="dark"] li.group-selected .command-icon { color: #f472b6; }
+
+:root[data-theme="dark"] .selection-bar {
+  background: #3b1d2e;
+  color: #fbcfe8;
+}
+
+:root[data-theme="dark"] .selection-bar kbd,
+:root[data-theme="dark"] .clear-selection {
+  background: #1e293b;
+  color: #e2e8f0;
+  border-color: #475569;
+}
+
+:root[data-theme="dark"] li .select-box {
+  border-color: #64748b;
+}
+
+:root[data-theme="dark"] li.in-selection .select-box {
+  background: #db2777;
+  border-color: #db2777;
+}
+
 /* End dark theme support */
 
 body {
@@ -155,6 +178,12 @@ li.status {
 
 li img {
   margin-right: 8px;
+}
+
+/* A tab without a favicon keeps the space, but shows no empty image box, which would
+   look like a second checkbox next to the selection box */
+li img:not([src]) {
+  visibility: hidden;
 }
 
 /* Tab rows show the title above the URL */
@@ -370,4 +399,86 @@ mark {
 
 .settings-button:hover {
   background: #f3f4f6;
+}
+
+li.group-selected .command-icon { color: #be185d; }
+
+/* The bar under the search box while tabs are selected: the count, a reminder that Tab
+   selects the highlighted row and ">" lists the commands, and a button that clears the
+   selection */
+.selection-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: #fce7f3;
+  color: #831843;
+  font-size: 12px;
+}
+
+.selection-bar[hidden] {
+  display: none;
+}
+
+.selection-count {
+  font-weight: 600;
+}
+
+.selection-help {
+  flex: 1;
+}
+
+.selection-bar kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: #ffffff;
+  padding: 0 4px;
+  border-radius: 4px;
+}
+
+.clear-selection {
+  font: inherit;
+  padding: 1px 8px;
+  border: 1px solid #f9a8d4;
+  border-radius: 4px;
+  background: #ffffff;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* While tabs are selected, tab rows start with a box that is ticked for selected tabs */
+li .select-box {
+  flex: none;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  margin-right: 8px;
+  border: 1px solid #9ca3af;
+  border-radius: 3px;
+  font-size: 11px;
+  line-height: 12px;
+  text-align: center;
+}
+
+li .select-box.disabled {
+  visibility: hidden;
+}
+
+li.in-selection .select-box {
+  background: #db2777;
+  border-color: #db2777;
+  color: #ffffff;
+}
+
+/* Hints turned off in the settings (see applyHintsSetting in popup.js). "Set shortcut" stays,
+   because it means the popup has no keyboard shortcut. */
+:root[data-hints="hidden"] .selection-help,
+:root[data-hints="hidden"] .command-hints,
+:root[data-hints="hidden"] .shortcut-hint:not(.unset) {
+  visibility: hidden;
+}
+
+:root[data-hints="hidden"] .command-hints {
+  display: none;
 }
