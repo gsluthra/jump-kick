@@ -29,7 +29,7 @@ There is no build step and no bundler. The files in `extension/` are loaded by F
 - `zip-package.sh`: builds `jump-kick.zip` for uploading to addons.mozilla.org. It lists every packaged file explicitly, so add new extension files there. The zip is ignored by git: attach builds to GitHub Releases instead of committing them.
 - `RELEASING.md`: the release checklist. Follow it when preparing a new version.
 - `assets/`: source artwork that isn't shipped in the extension.
-- `screenshots/`: images used by `README.md`.
+- `screenshots/`: images used by `README.md`. `screenshots/README.md` shows all of them with captions, and the main README links to it, so add new screenshots there.
 
 ## Running and testing
 
