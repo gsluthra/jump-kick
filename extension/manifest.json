@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Jump Kick",
-  "version": "3.0",
+  "version": "3.0.1",
   "description": "Quickly jump between open tabs with fuzzy keyboard search",
   "permissions": ["tabs", "activeTab", "storage", "search"],
   "optional_permissions": ["bookmarks"],
