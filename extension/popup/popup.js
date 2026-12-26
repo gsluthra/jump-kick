@@ -406,15 +406,25 @@ function renderResults(results) {
   });
 }
 
+// Space kept below the selected row when the list scrolls down to it
+const SCROLL_MARGIN = 6;
+
+// Scrolls the list just enough to show the selected row. This doesn't use scrollIntoView,
+// because that also scrolls the page. After a search with few results the popup is still short
+// when the full list comes back, so the page would scroll and hide the search box.
 function ensureSelectionVisible() {
-    const selected = document.querySelector("#results li.selected");
-    if (selected) {
-      selected.scrollIntoView({
-        block: "nearest",
-        behavior: "smooth"
-      });
-    }
-  }
+  const selected = resultsList.querySelector("li.selected");
+  if (!selected) return;
+
+  const listTop = resultsList.getBoundingClientRect().top;
+  const listBottom = listTop + resultsList.clientHeight; // leaves out a horizontal scrollbar
+  const row = selected.getBoundingClientRect();
+  let distance = 0;
+  if (row.top < listTop) distance = row.top - listTop;
+  else if (row.bottom + SCROLL_MARGIN > listBottom) distance = row.bottom + SCROLL_MARGIN - listBottom;
+
+  if (distance) resultsList.scrollTo({ top: resultsList.scrollTop + distance, behavior: "smooth" });
+}
 
 function activateTab(tab) {
   browser.tabs.update(tab.id, { active: true });
@@ -628,6 +638,8 @@ searchInput.addEventListener("keydown", (e) => {
       currentResults[selectedIndex]?.type === "tab") {
     e.preventDefault();
     toggleRowSelection(currentResults[selectedIndex]);
+    // The selection bar may have appeared, which leaves less room for the list
+    ensureSelectionVisible();
 
   } else if (e.key === "Escape" && tabSelection.size > 0) {
     // Clears the selection first. With nothing selected, Esc closes the popup as before.
