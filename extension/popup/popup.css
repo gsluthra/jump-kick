@@ -109,26 +109,27 @@
 
 body {
   font-family: system-ui, sans-serif;
-  width: 520px;
   margin: 0;
   padding: 8px;
   background: #ffffff;
   color: #1f2937;  
+
+  /* Firefox shows a popup at most 600px high. The header, search box and hints keep their
+     height, and the list of results takes the rest and scrolls. */
+  box-sizing: border-box;
+  width: 536px;
+  max-height: 600px;
+  display: flex;
+  flex-direction: column;
+}
+
+body > * {
+  flex: none;
 }
 
 /** Prevent the popup from scrolling when using arrow keys to navigate results */
 html, body {
   overflow: hidden;
-}
-
-/** Ensure last result is clearly visible */
-#results {
-  list-style: none;
-  padding: 0;
-  margin: 8px 0 0 0;
-  max-height: 580px;
-  overflow-y: auto;
-  padding-bottom: 6px;
 }
 
 /** VsCode like margin for better view */
@@ -137,8 +138,6 @@ li {
   cursor: pointer;
   display: flex;
   align-items: center;
-
-  scroll-margin-bottom: 6px;
 }
 
 #search {
@@ -152,7 +151,8 @@ li {
   list-style: none;
   padding: 0;
   margin: 8px 0 0 0;
-  max-height: 580px;
+  flex: 0 1 auto;
+  min-height: 0;
   overflow-y: auto;
 }
 

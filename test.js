@@ -202,7 +202,11 @@ async function main() {
       extensions: [EXT_DIR],
       // Accept optional permission prompts without showing them, so the tests can give
       // the "browsingActivity" data consent that the Hacker News command asks for
-      preferences: { 'extensions.webextOptionalPermissionPrompts': false }
+      // Scrollbars that take up space, so the tests notice one covering a row
+      preferences: {
+        'extensions.webextOptionalPermissionPrompts': false,
+        'ui.useOverlayScrollbars': 0
+      }
     });
 
     const { driver, testBridge: bridge } = browser;
@@ -1900,6 +1904,134 @@ async function main() {
 
     } catch (e) {
       results.error('Selected item visible after scroll', e);
+    }
+
+    console.log('----- Popup Height -----');
+
+    // Opens the popup in a frame, whose height can be changed the way Firefox changes the
+    // height of the real popup: to fit its content, up to 600px. Then runs `steps`, a function
+    // that gets the frame and a function that fits it, and returns its result.
+    async function inPopupFrame(steps) {
+      await driver.get(popupUrl);
+      await sleep(1000);
+      return driver.executeScript(`
+        return (async () => {
+          const frame = document.createElement('iframe');
+          frame.style.cssText = 'position: fixed; top: 0; left: 0; width: 536px; height: 600px; border: 0';
+          frame.src = location.href;
+          document.body.append(frame);
+          await new Promise(r => frame.addEventListener('load', r, { once: true }));
+          await new Promise(r => setTimeout(r, 1000));
+          const fit = () => {
+            const height = frame.contentDocument.body.getBoundingClientRect().height;
+            frame.style.height = Math.min(600, Math.ceil(height)) + 'px';
+          };
+          return (${steps})(frame, fit);
+        })();
+      `);
+    }
+
+    // The full list comes back while the popup is still as short as the filtered list. This
+    // used to scroll the page, which left the search box partly hidden.
+    try {
+      const state = await inPopupFrame(async (frame, fit) => {
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const win = frame.contentWindow;
+        const input = frame.contentDocument.getElementById('search');
+        const search = (text) => {
+          input.value = text;
+          input.dispatchEvent(new win.Event('input', { bubbles: true }));
+        };
+        search('qqqqq');
+        fit();
+        await wait(200);
+        const shortHeight = win.innerHeight;
+        search('');
+        await wait(600);
+        const scrolledWhileShort = win.scrollY;
+        fit();
+        await wait(200);
+        return { shortHeight, scrolledWhileShort, scrolled: win.scrollY, top: input.getBoundingClientRect().top };
+      });
+
+      if (state.shortHeight < 200 && state.scrolledWhileShort === 0 && state.scrolled === 0 && state.top > 0)
+        results.pass('Clearing the search keeps the search box visible');
+      else
+        results.fail('Clearing the search keeps the search box visible', JSON.stringify(state));
+
+    } catch (e) {
+      results.error('Clearing the search keeps the search box visible', e);
+    }
+
+    try {
+      const state = await inPopupFrame(async (frame) => {
+        const win = frame.contentWindow;
+        const doc = frame.contentDocument;
+        const input = doc.getElementById('search');
+        const list = doc.getElementById('results');
+        // Rows wider than the list, as with a long title, add a horizontal scrollbar
+        doc.styleSheets[0].insertRule('#results li { width: 900px; }', doc.styleSheets[0].cssRules.length);
+        for (let i = 0; i < list.children.length; i++) {
+          input.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowDown' }));
+        }
+        await new Promise(r => setTimeout(r, 1000));
+        return {
+          listScrolls: list.scrollHeight > list.clientHeight,
+          lastSelected: list.lastElementChild.classList.contains('selected'),
+          rowBottom: list.lastElementChild.getBoundingClientRect().bottom,
+          listBottom: list.getBoundingClientRect().top + list.clientHeight,
+          contentHeight: doc.documentElement.scrollHeight,
+          scrolled: win.scrollY
+        };
+      });
+
+      if (state.listScrolls && state.lastSelected && state.rowBottom <= state.listBottom + 1 &&
+          state.contentHeight <= 600 && state.scrolled === 0)
+        results.pass('The last row can be reached without scrolling the page');
+      else
+        results.fail('The last row can be reached without scrolling the page', JSON.stringify(state));
+
+    } catch (e) {
+      results.error('The last row can be reached without scrolling the page', e);
+    }
+
+    // The first selected tab makes the selection bar appear, which moves the list down
+    try {
+      const state = await inPopupFrame(async (frame) => {
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const win = frame.contentWindow;
+        const doc = frame.contentDocument;
+        const input = doc.getElementById('search');
+        const list = doc.getElementById('results');
+        const press = (key) => input.dispatchEvent(new win.KeyboardEvent('keydown', { key }));
+        // Once the list has scrolled, the highlighted row is the lowest visible one
+        for (let i = 0; i < list.children.length && list.scrollTop === 0; i++) {
+          press('ArrowDown');
+          await wait(300);
+        }
+        const scrolledFirst = list.scrollTop > 0;
+        press('Tab');
+        await wait(800);
+        const row = list.querySelector('li.selected');
+        const result = {
+          scrolledFirst,
+          barShown: !doc.getElementById('selectionBar').hidden,
+          ticked: row.classList.contains('in-selection'),
+          rowBottom: row.getBoundingClientRect().bottom,
+          listBottom: list.getBoundingClientRect().top + list.clientHeight
+        };
+        press('Escape'); // clears the selection for the tests that follow
+        await wait(200);
+        return result;
+      });
+
+      if (state.scrolledFirst && state.barShown && state.ticked && state.rowBottom <= state.listBottom + 1)
+        results.pass('Selecting the lowest visible row with Tab keeps it visible');
+      else
+        results.fail('Selecting the lowest visible row with Tab keeps it visible', JSON.stringify(state));
+
+    } catch (e) {
+      results.error('Selecting the lowest visible row with Tab keeps it visible', e);
     }
 
     console.log('----- Activating Search Results -----');
